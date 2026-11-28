@@ -4,7 +4,7 @@ import os
 import re
 import subprocess
 from .contracts import ContractError, ProviderError, digest, validate
-from .manager import LABEL_PREFIX
+from .manager import APPROVAL_LABEL, LABEL_PREFIX
 from .outbox import BeforeSendError, Outbox
 
 
@@ -130,6 +130,11 @@ def normalize(full):
     return validate("issue", data)
 
 
+def awaiting_approval(issue):
+    """True while the issue still carries the label Claude adds to every issue it writes."""
+    return any(str(label.get("name", "")).lower() == APPROVAL_LABEL for label in issue.get("labels") or [])
+
+
 class Intake:
     def __init__(self, manager, orca, workspace):
         self.manager, self.orca, self.workspace = manager, orca, workspace
@@ -154,6 +159,11 @@ class Intake:
         full = self.orca.issue(summary["identifier"], self.workspace)
         state = full["issue"]["state"]["type"]
         self.manager.dependency(summary["id"], provider_status(state), full["issue"]["updatedAt"])
+        if awaiting_approval(full["issue"]):
+            # Unapproved Claude-written issue: hold it silently until a person removes the label.
+            reason = "Awaiting approval: remove the " + APPROVAL_LABEL + " label"
+            self.manager.invalidate_issue(summary["id"], reason)
+            return {"queued": False, "issue": summary["identifier"], "reason": reason}
         try:
             if full.get("children"):
                 raise ContractError("Tracking parent; executable children own the work")
