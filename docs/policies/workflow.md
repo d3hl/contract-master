@@ -36,7 +36,8 @@ Existing project labels/states are preserved. Human-written issues need no appro
 label. An issue carrying `needs-approval` is held: no task, no missing-information
 comment, outcome "Awaiting approval"; adding it back pulls a queued task back for
 replanning. See [Claude-written issues](#claude-written-issues). Tracking parents,
-closed issues and unmet dependencies stay unqueued. Unknown dependency shapes and partial provider reads fail closed.
+closed issues and unmet dependencies stay unqueued. Unknown dependency shapes and
+partial provider reads fail closed.
 
 ### Claude-written issues
 
@@ -47,9 +48,11 @@ description, the machine block, repository label, parent/child structure and
 blocking relations. Claude first checks for an existing matching issue, fills the
 machine block only with what the person settled in the chat (open points are asked,
 not guessed), adds `needs-approval` to every issue it creates, and gives the person
-the issue link. Claude never removes `needs-approval`. Removing it is the person's
-one-click approval; the next reconciliation triages the issue as usual. Labels do
-not create a revision, so the approval covers the exact issue Claude wrote. All
+the issue link. When Claude edits the description or machine block of an existing
+issue, it adds `needs-approval` back in the same change, so no edit runs unread.
+Claude never removes `needs-approval`. Removing it is the person's one-click
+approval; the next reconciliation triages the issue as usual. The approval covers
+the issue as it reads when the label is removed, not a stored revision. All
 workflow writes (plans, comments, status, Done, HANDOFF) still go only through the
 manager outbox.
 

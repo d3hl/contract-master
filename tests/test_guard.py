@@ -96,6 +96,16 @@ class GuardTests(unittest.TestCase):
         self.assertIn("registry", self.blocked(bash("orca orchestration worker-start --on rh1-d3 --agent opencode2")))
         self.assertIsNotNone(self.blocked(bash("orca orchestration worker-start --spec 'unterminated")))
         self.assertIsNone(self.blocked(bash("echo 'unterminated")))
+        self.assertIsNotNone(self.blocked(bash("orca linear save-issue --title 'unterminated")))
+
+    def test_orca_global_options_before_linear_are_skipped(self):
+        self.assertIsNotNone(self.blocked(bash("orca --json linear save-issue --title x")))
+        self.assertIsNone(self.blocked(bash("orca --json linear issue T-1")))
+
+    def test_any_linear_mcp_server_name_is_guarded(self):
+        for tool in ("mcp__linear-server__save_issue", "mcp__LINEAR__save_issue"):
+            self.assertIsNotNone(self.blocked({"tool_name": tool, "tool_input": {}}), tool)
+        self.assertIsNone(self.blocked({"tool_name": "mcp__linear-server__get_issue", "tool_input": {}}))
 
     def test_linear_mcp_writes_are_blocked(self):
         for name in ("save_issue", "save_comment", "delete_comment"):
