@@ -14,6 +14,8 @@ MATERIAL_FIELDS = ("issue_id", "repo_id", "base_commit", "goal", "allowed_scope"
 
 
 LABEL_PREFIX = "repo:"
+# Claude adds this to every issue it writes; a person removing it is the approval.
+APPROVAL_LABEL = "needs-approval"
 
 
 def route(registry, issue):

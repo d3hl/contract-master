@@ -96,6 +96,30 @@ class GuardTests(unittest.TestCase):
         self.assertIn("registry", self.blocked(bash("orca orchestration worker-start --on rh1-d3 --agent opencode2")))
         self.assertIsNotNone(self.blocked(bash("orca orchestration worker-start --spec 'unterminated")))
         self.assertIsNone(self.blocked(bash("echo 'unterminated")))
+        self.assertIsNotNone(self.blocked(bash("orca linear save-issue --title 'unterminated")))
+
+    def test_orca_global_options_before_linear_are_skipped(self):
+        self.assertIsNotNone(self.blocked(bash("orca --json linear save-issue --title x")))
+        self.assertIsNone(self.blocked(bash("orca --json linear issue T-1")))
+
+    def test_any_linear_mcp_server_name_is_guarded(self):
+        for tool in ("mcp__linear-server__save_issue", "mcp__LINEAR__save_issue"):
+            self.assertIsNotNone(self.blocked({"tool_name": tool, "tool_input": {}}), tool)
+        self.assertIsNone(self.blocked({"tool_name": "mcp__linear-server__get_issue", "tool_input": {}}))
+
+    def test_linear_mcp_writes_are_blocked(self):
+        for name in ("save_issue", "save_comment", "delete_comment"):
+            self.assertIsNotNone(self.blocked({"tool_name": "mcp__claude_ai_Linear__" + name, "tool_input": {}}), name)
+        for name in ("get_issue", "list_comments", "search_documentation"):
+            self.assertIsNone(self.blocked({"tool_name": "mcp__claude_ai_Linear__" + name, "tool_input": {}}), name)
+
+    def test_orca_linear_writes_are_blocked(self):
+        for command in ("orca linear save-issue --title x", "orca-ide linear label remove T-1 x",
+                        "/usr/bin/orca linear status set T-1 --to Done", "cd x && orca linear relation add a b"):
+            self.assertIsNotNone(self.blocked(bash(command)), command)
+        for command in ("orca linear issue T-1", "orca linear list-issues", "orca linear team labels",
+                        "orca linear", "echo orca linear save-issue", "python3 -m contract_master flush-one"):
+            self.assertIsNone(self.blocked(bash(command)), command)
 
     def test_other_tools_pass(self):
         self.assertIsNone(self.blocked({"tool_name": "Read", "tool_input": {"file_path": "/etc/hosts"}}))
@@ -145,7 +169,7 @@ class GuardTests(unittest.TestCase):
     def test_shared_settings_load_the_guard(self):
         settings = json.loads((ROOT / ".claude/settings.json").read_text())
         entry = settings["hooks"]["PreToolUse"][0]
-        self.assertEqual(set(entry["matcher"].split("|")), guard.EDIT_TOOLS | guard.AGENT_TOOLS | {"Bash"})
+        self.assertEqual(set(entry["matcher"].split("|")), guard.EDIT_TOOLS | guard.AGENT_TOOLS | {"Bash", guard.LINEAR_MCP_MATCHER})
         self.assertIn("python3 -m contract_master.guard", entry["hooks"][0]["command"])
         self.assertFalse((ROOT / ".claude/coordinator-settings.json").exists())
 

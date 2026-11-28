@@ -76,6 +76,37 @@ class AdapterTests(WorkflowFixture):
         self.assertFalse(any(r["queued"] for r in result))
         self.assertIn("Tracking parent", result[0]["reason"])
 
+    def reconcile_with(self, full):
+        class Source:
+            def project_issues(self, *args): return [{"id": "issue-1", "identifier": "TEST-1"}]
+            def issue(self, *args): return full
+        return Intake(self.manager, Source(), "workspace").reconcile()
+
+    def test_needs_approval_holds_issue_without_comment(self):
+        held = "Awaiting approval: remove the needs-approval label"
+        full = self.full()
+        full["issue"]["labels"].append({"id": "l2", "name": "Needs-Approval"})
+        before = self.outbox_count()
+        result = self.reconcile_with(full)
+        self.assertEqual(result[0], {"queued": False, "issue": "TEST-1", "reason": held})
+        self.assertEqual(self.outbox_count(), before)
+        full["issue"]["labels"].pop()
+        self.assertNotEqual(self.reconcile_with(full)[0].get("reason"), held)
+
+    def test_needs_approval_added_back_blocks_queued_task(self):
+        self.start()
+        full = self.full()
+        full["issue"]["labels"].append({"id": "l2", "name": "needs-approval"})
+        self.reconcile_with(full)
+        task = self.manager.task(self.task_id)
+        self.assertTrue(task["needs_replan"])
+        self.assertEqual(task["blocked"], "Awaiting approval: remove the needs-approval label")
+
+    def test_missing_labels_still_reach_normal_triage(self):
+        full = self.full()
+        del full["issue"]["labels"]
+        self.assertIn("Issue labels missing", self.reconcile_with(full)[0]["reason"])
+
     def test_only_open_incomplete_issues_get_triage_comments(self):
         for state, comments in (("completed", 0), ("canceled", 0), ("started", 1), ("backlog", 1)):
             with self.subTest(state=state):

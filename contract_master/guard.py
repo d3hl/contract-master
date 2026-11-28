@@ -8,7 +8,8 @@ An unreadable manager database counts as no turn: `turn-start` would fail on it 
 
 Reads one Claude Code hook event on stdin. Exit 2 blocks the tool call and the stderr reason
 goes back to Claude. During a turn it fails closed on input it cannot read. It is a guard rail
-for an honest agent, not a sandbox: it checks plain commands.
+for an honest agent, not a sandbox: it checks plain commands. Linear writes in a turn go only
+through the manager outbox, so Linear write tools and `orca linear` write commands are refused.
 """
 import json
 import os
@@ -27,6 +28,10 @@ AGENT_TOOLS = {"Agent", "Task"}
 READ_ONLY_AGENTS = {"Explore", "Plan", "claude-code-guide", "web-fetch"}
 SEPARATORS = {"&&", "||", ";", "|", "&", "|&", "(", ")"}
 GIT_OPTIONS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+LINEAR_MCP_MATCHER = "mcp__.*[Ll][Ii][Nn][Ee][Aa][Rr].*"
+LINEAR_READ_TOOLS = ("get_", "list_", "search_", "extract_")
+LINEAR_READ_COMMANDS = {"issue", "list-issues", "list", "search", "team", "project"}
+LINEAR_WRITE = "Blocked a Linear write: coordinator turns write Linear only through the manager outbox (flush-one)."
 HANDOFF = ("Coordinator turns hand implementation and testing to DeepSeek through Orca and "
            "verification and merge to Codex; Claude does not do them itself.")
 
@@ -82,6 +87,8 @@ def check(event, root=ROOT):
             return None
         return ("Blocked a " + kind + " subagent: only read-only subagents (" + ", ".join(sorted(READ_ONLY_AGENTS))
                 + ") run in a coordinator turn. " + HANDOFF)
+    if (tool or "").startswith("mcp__") and "linear" in tool.lower():
+        return None if tool.rsplit("__", 1)[-1].startswith(LINEAR_READ_TOOLS) else LINEAR_WRITE
     if tool in EDIT_TOOLS:
         return _check_edit(tool_input.get("file_path") or tool_input.get("notebook_path"), event.get("cwd"))
     if tool == "Bash":
@@ -132,7 +139,7 @@ def _check_command(command, root):
     try:
         parts = segments(command)
     except ValueError:
-        if "worker-start" in command or "git" in command or "gh " in command:
+        if any(word in command for word in ("worker-start", "git", "gh ", "linear")):
             return "Blocked a command the coordinator guard cannot parse. Rewrite it as plain commands."
         return None
     for words in parts:
@@ -148,6 +155,13 @@ def _check_words(words, root):
         return "Blocked git " + _git_subcommand(words) + ". " + HANDOFF
     if program == "gh" and _after(words, "gh")[:2] == ["pr", "merge"]:
         return "Blocked gh pr merge: only Codex merges, through codex-merge or review-merge."
+    if program and program.startswith("orca"):
+        rest = _after(words, program)
+        # Global options may precede the group, so find it; an unknown word after it fails closed.
+        if "linear" in rest:
+            after = rest[rest.index("linear") + 1:]
+            if after and after[0] not in LINEAR_READ_COMMANDS:
+                return LINEAR_WRITE
     for name in ("--agent", "--provider"):
         value = _flag(words, name)
         if value and value.lower().startswith("claude"):
