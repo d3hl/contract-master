@@ -48,7 +48,8 @@ description, the machine block, repository label, parent/child structure and
 blocking relations. Claude first checks for an existing matching issue, fills the
 machine block only with what the person settled in the chat (open points are asked,
 not guessed), adds `needs-approval` to every issue it creates, and gives the person
-the issue link. When Claude edits the description or machine block of an existing
+the issue link. If the team has no `needs-approval` label yet, Claude creates it
+(issue label, team scope) before writing the first issue; no other setup is needed. When Claude edits the description or machine block of an existing
 issue, it adds `needs-approval` back in the same change, so no edit runs unread.
 Claude never removes `needs-approval`. Removing it is the person's one-click
 approval; the next reconciliation triages the issue as usual. The approval covers
