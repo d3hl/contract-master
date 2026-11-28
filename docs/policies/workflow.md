@@ -7,7 +7,7 @@
 | Linear | Requirements, priority, dependencies, acceptance criteria, bounded plans, progress, HANDOFF |
 | contract-master | Shared instructions/contracts, registry, pinned context, durable queue, exclusive workspace ownership, recovery, serialized Linear writes |
 | Orca | Sole scheduler and coordinator: triage, agent assignment, sequencing, monitoring, escalation; the coordinator turn runs on Claude |
-| Claude | Code investigation, brainstorming, design, planning, completion decision |
+| Claude | Writing Linear issues in a chat session (held by `needs-approval`), code investigation, brainstorming, design, planning, completion decision |
 | DeepSeek | Scoped implementation, tests, requested corrections |
 | Codex | Independent verification, PR review and merge |
 | Human | Escalations only: unresolved verification, provider errors, scope disputes; may veto a PR by requesting changes |
@@ -32,9 +32,26 @@ Triage requires explicit goal, scope, acceptance, registered check IDs, reposito
 and full base commit. [Issue template](../templates/issue.md) contains a machine
 block. Unstructured/incomplete issues receive a missing-information comment and
 remain unqueued; Orca/Claude should propose clarifications, never invent them.
-Existing project labels/states are preserved; eligibility does not require adding
-an approval label. Tracking parents, closed issues and unmet dependencies stay
-unqueued. Unknown dependency shapes and partial provider reads fail closed.
+Existing project labels/states are preserved. Human-written issues need no approval
+label. An issue carrying `needs-approval` is held: no task, no missing-information
+comment, outcome "Awaiting approval"; adding it back pulls a queued task back for
+replanning. See [Claude-written issues](#claude-written-issues). Tracking parents,
+closed issues and unmet dependencies stay unqueued. Unknown dependency shapes and partial provider reads fail closed.
+
+### Claude-written issues
+
+Requests start in a chat with Claude, not in a hand-written issue. In that chat
+session (never during a coordinator turn, where the guard refuses Linear writes)
+Claude may create and edit Linear issues directly with the Linear tools: readable
+description, the machine block, repository label, parent/child structure and
+blocking relations. Claude first checks for an existing matching issue, fills the
+machine block only with what the person settled in the chat (open points are asked,
+not guessed), adds `needs-approval` to every issue it creates, and gives the person
+the issue link. Claude never removes `needs-approval`. Removing it is the person's
+one-click approval; the next reconciliation triages the issue as usual. Labels do
+not create a revision, so the approval covers the exact issue Claude wrote. All
+workflow writes (plans, comments, status, Done, HANDOFF) still go only through the
+manager outbox.
 
 Task revision hashes repository, base, goal, scope, acceptance and check IDs.
 Comments, labels, worker updates and manager status updates cannot create a new

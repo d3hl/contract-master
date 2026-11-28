@@ -15,8 +15,10 @@ Read these documents explicitly before work; links alone do not load context:
 - [Current HANDOFF](docs/operations/HANDOFF.md)
 
 Use Linear for requirements, plans, progress and HANDOFF. The manager is the only
-Linear workflow writer. Orca is the only scheduler and coordinator. Claude
-investigates, designs, plans and decides completion; DeepSeek implements and tests;
+Linear workflow writer. In a chat session with a person (never in a coordinator turn),
+Claude writes the Linear issues and labels each `needs-approval`; the person removing
+that label is the approval, and Claude never removes it. Orca is the only scheduler
+and coordinator. Claude investigates, designs, plans and decides completion; DeepSeek implements and tests;
 Codex independently verifies, reviews and merges; humans handle escalations.
 Never mark Done before Codex merge and final Claude confirmation. Maximum two
 implementation attempts. Preserve unknown worker ownership across interruption.
