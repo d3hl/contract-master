@@ -193,6 +193,12 @@
   the owner's request. Child 2, D3S-140 (plan Task 2), is Done the same day: DeepSeek
   (Dispatch `ctx_247be405d779`), Codex pass, PR #2 merged by `d3hl-codex[bot]` as
   `6c45d45` under phase B. Next: child 3 (plan Task 3) on base `6c45d45`.
+- 2026-11-29: pve-orchenv's docs pilot D3S-146 is Done (revision 2; PR #2 squash-merged by
+  `d3hl-codex[bot]` as `99f6d4e`, its first `codex-merge`). Phase B protection applied to
+  its `main` the same day at the owner's request: required `codex-verification` from App
+  5511451, push only `d3hl-codex` (the owner is no longer on the push list),
+  `enforce_admins` on, PR required with 0 approvals. Before and after settings are saved in
+  `.state/branch-protection/pve-orchenv-{before-phase-b,phase-b}-20261129.json`.
 - Exact next action: merge corp-integrated-dashboard #1, then this registry change;
   then the DeepSeek runner probe and one bounded docs pilot issue for it, then
   phase B after its first `codex-merge`. Other work for the registered
