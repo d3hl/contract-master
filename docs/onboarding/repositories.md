@@ -99,7 +99,12 @@ stay out of scope.
 PXE boot server, the `bootserver/answer` Flask service and Ansible roles. Use
 `repo:pve-orchenv` for its tasks. It is the first `d3hl` target besides the
 manager, so it uses the `d3hl` App installations (176325322 orca, 176202750 codex),
-which include it since 2026-11-07. It is on phase A until its first `codex-merge`. Its checks are offline and need Python 3.12 on both hosts plus
+which include it since 2026-11-07. It is on phase B since 2026-11-29, after its first
+`codex-merge` (pve-orchenv PR #2, D3S-146): `main` requires `codex-verification` from
+App 5511451, only `d3hl-codex` may push, and admins cannot bypass. Owner branches such as
+`feat/pve-bare-metal-provisioning` can no longer merge outside a Contract Master task.
+The phase A settings are saved under `.state/branch-protection/` for rollback. Its checks
+are offline and need Python 3.12 on both hosts plus
 PyPI and Ansible Galaxy, no credentials: `test` runs pytest for the answer service
 and `lint` runs ansible-lint and yamllint, each in a fresh temporary venv. Because
 `ansible/ansible.cfg` names `config/vault-pass`, `lint` passes a throwaway vault
