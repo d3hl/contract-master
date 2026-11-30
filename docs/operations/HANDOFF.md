@@ -218,9 +218,11 @@
   entry; the only open contract-master PR is the one carrying this entry. D3S-129 and
   D3S-146 are Done in Linear (their older escalated task records are inactive), and the
   escalated governance record `d3hl/contract-master#70` was settled when the owner merged
-  that PR on 2026-11-25. Open for the owner: phase B protection for
-  corp-integrated-dashboard, which has had its first `codex-merge` but does not require
-  `codex-verification` on `main` yet. Other work arrives as ordinary issues in the
-  registered repositories' Linear projects; widening scope is a reviewed registry change.
+  that PR on 2026-11-25. Owner decision: corp-integrated-dashboard has had its first
+  `codex-merge`. Its classic protection is still phase A, but ruleset 26290992 on `main`
+  already requires `codex-verification`, `typecheck` and `build`, with an always-bypass for
+  the owner and `d3hl-codex`; phase B would remove the owner's way around it. Other work
+  arrives as ordinary issues in the registered repositories' Linear projects; widening
+  scope is a reviewed registry change.
 - Local recovery: `.state/linear-audit/HANDOFF.md`, evidence manifest, settings
   screenshots and manager outbox preserve the result through Linear outages.
