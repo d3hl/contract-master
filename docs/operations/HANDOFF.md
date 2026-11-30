@@ -175,6 +175,8 @@
   session reuse is on). The automation stays disabled and D3S-136 parked until the owner
   decides to re-enable it and approves resuming that same attempt. Plan:
   [orca-upgrade-rh1-rh3](../plans/orca-upgrade-rh1-rh3.md).
+  Resolved: D3S-136 is Done; d3-corp/action1-dashboard PR #3 was merged by
+  `d3hl-codex[bot]` as `c12fce7`.
 - 2026-11-29: `d3hl/subscription-tracker` onboarding (no Linear issue yet; plan
   [onboard-subscription-tracker](../plans/onboard-subscription-tracker.md)). Public repo,
   seed `10fb4a3` (approved design, plan, `AGENTS.md`), phase A protection saved in
@@ -192,7 +194,15 @@
   `test` and `typecheck` on the merged commit. Phase B protection applied the same day at
   the owner's request. Child 2, D3S-140 (plan Task 2), is Done the same day: DeepSeek
   (Dispatch `ctx_247be405d779`), Codex pass, PR #2 merged by `d3hl-codex[bot]` as
-  `6c45d45` under phase B. Next: child 3 (plan Task 3) on base `6c45d45`.
+  `6c45d45` under phase B.
+- 2026-11-29: subscription-tracker v1 is complete (D3S-138 Done). Children 3-6 were each
+  merged by `d3hl-codex[bot]`: D3S-141 PR #3 `578873b`, D3S-142 PR #4 `3778b04`, D3S-143
+  PR #6 `096dee8`, D3S-144 PR #7 `e29a049`. The owner's `notify-send` check and service
+  smoke test passed (recorded on D3S-142 and D3S-144). v2 is complete too (D3S-145 Done):
+  D3S-147 PR #11 `4ca2c9e`, D3S-148 PR #12 `9d20cfd`, D3S-149 PR #13 `6aa69d0`, D3S-150
+  PR #14 `b377378`, D3S-151 PR #15 `863f715`, D3S-152 PR #17 `7ddd59e`, all merged by
+  `d3hl-codex[bot]`. `main` there is at `d40bbd4`
+  (PR #16, Beads export).
 - 2026-11-29: pve-orchenv's docs pilot D3S-146 is Done (revision 2; PR #2 squash-merged by
   `d3hl-codex[bot]` as `99f6d4e`, its first `codex-merge`). Phase B protection applied to
   its `main` the same day at the owner's request: required `codex-verification` from App
@@ -204,10 +214,15 @@
   is now `0 12 * * *` (once a day, 12:00 SGT, was every minute 12:00-12:59) and it uses
   fresh sessions again; both read back from the live automation and recorded in
   `config/orca-automation.json`.
-- Exact next action: merge corp-integrated-dashboard #1, then this registry change;
-  then the DeepSeek runner probe and one bounded docs pilot issue for it, then
-  phase B after its first `codex-merge`. Other work for the registered
-  repositories arrives as ordinary issues in their own Linear projects; widening
-  scope beyond docs is a reviewed registry change.
+- Exact next action (2026-12-01): none queued. No active manager task, no pending outbox
+  entry; the only open contract-master PR is the one carrying this entry. D3S-129 and
+  D3S-146 are Done in Linear (their older escalated task records are inactive), and the
+  escalated governance record `d3hl/contract-master#70` was settled when the owner merged
+  that PR on 2026-11-25. Owner decision: corp-integrated-dashboard has had its first
+  `codex-merge`. Its classic protection is still phase A, but ruleset 26290992 on `main`
+  already requires `codex-verification`, `typecheck` and `build`, with an always-bypass for
+  the owner and `d3hl-codex`; phase B would remove the owner's way around it. Other work
+  arrives as ordinary issues in the registered repositories' Linear projects; widening
+  scope is a reviewed registry change.
 - Local recovery: `.state/linear-audit/HANDOFF.md`, evidence manifest, settings
   screenshots and manager outbox preserve the result through Linear outages.
