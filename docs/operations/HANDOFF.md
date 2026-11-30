@@ -199,6 +199,11 @@
   5511451, push only `d3hl-codex` (the owner is no longer on the push list),
   `enforce_admins` on, PR required with 0 approvals. Before and after settings are saved in
   `.state/branch-protection/pve-orchenv-{before-phase-b,phase-b}-20261129.json`.
+- 2026-12-01: automation `c0e63d16-…` is enabled (found so by the 2026-11-30 turn; this
+  supersedes "stays disabled" in the 2026-11-26 entry). At the owner's request its trigger
+  is now `0 12 * * *` (once a day, 12:00 SGT, was every minute 12:00-12:59) and it uses
+  fresh sessions again; both read back from the live automation and recorded in
+  `config/orca-automation.json`.
 - Exact next action: merge corp-integrated-dashboard #1, then this registry change;
   then the DeepSeek runner probe and one bounded docs pilot issue for it, then
   phase B after its first `codex-merge`. Other work for the registered
