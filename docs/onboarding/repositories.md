@@ -113,10 +113,12 @@ password file; no check decrypts the vault. Tasks never run `make check`, `e2e-*
 `versions.env`, `Makefile`, lint configuration, `ansible/ansible.cfg`,
 `ansible/requirements.yml` and the build and boot-server scripts stay out of
 scope; a new playbook needs a reviewed registry change. It was widened on 2026-12-01
-for the worker VM (D3S-156): `ansible/worker.yml`, the playbook that provisions, starts
-and destroys the worker VM through the Proxmox API. That playbook is operator-only:
-tasks may write it and test it offline, but never run it. Its tests run in the
-registered `test` check and `lint` covers it, so no check was added.
+for the worker VM (D3S-156): `ansible/worker.yml`, the planned playbook to provision,
+start and destroy the worker VM through the Proxmox API. That playbook is operator-only:
+tasks may write it and test it offline, but never run it. No check was added. `test`
+collects only `bootserver/answer/tests`, so it covers the playbook's behaviour only once a
+task adds offline tests there; this scope change adds none. `lint` runs `ansible-lint` on
+`ansible/`, which includes the new playbook.
 
 `d3hl/subscription-tracker` (registered 2026-11-29) is the owner's local, single-user
 subscription tracker (TypeScript, Hono, `better-sqlite3`, Vitest). It was onboarded with
