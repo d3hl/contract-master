@@ -29,8 +29,9 @@ notifications are observed. No watermark may skip waiting dependencies. Foreign
 project dependencies may be read for readiness, but cannot launch tasks.
 
 Triage requires explicit goal, scope, acceptance, registered check IDs, repository
-and full base commit. [Issue template](../templates/issue.md) contains a machine
-block. Unstructured/incomplete issues receive a missing-information comment and
+and full base commit. [Issue template](../templates/issue.md) specifies the machine
+block and names the Linear templates (Executable Task, Feature Parent, Bug Report)
+that carry it. Unstructured/incomplete issues receive a missing-information comment and
 remain unqueued; Orca/Claude should propose clarifications, never invent them.
 Existing project labels/states are preserved. Human-written issues need no approval
 label. An issue carrying `needs-approval` is held: no task, no missing-information
@@ -45,7 +46,10 @@ Requests start in a chat with Claude, not in a hand-written issue. In that chat
 session (never during a coordinator turn, where the guard refuses Linear writes)
 Claude may create and edit Linear issues directly with the Linear tools: readable
 description, the machine block, repository label, parent/child structure and
-blocking relations. Claude first checks for an existing matching issue, fills the
+blocking relations. Claude first checks for an existing matching issue, writes each
+issue in the layout of the Linear **Executable Task** or **Feature Parent**
+template (a **Bug Report** is turned into an Executable Task; see the
+[issue template](../templates/issue.md)), fills the
 machine block only with what the person settled in the chat (open points are asked,
 not guessed), adds `needs-approval` to every issue it creates, and gives the person
 the issue link. If the team has no `needs-approval` label yet, Claude creates it
