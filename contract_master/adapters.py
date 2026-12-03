@@ -4,7 +4,7 @@ import os
 import re
 import subprocess
 from .contracts import ContractError, ProviderError, digest, validate
-from .manager import APPROVAL_LABEL, LABEL_PREFIX
+from .manager import APPROVAL_LABEL, LABEL_PREFIX, MANUAL_LABEL, OPS_LABEL, validate_registered_issue
 from .outbox import BeforeSendError, Outbox
 
 
@@ -97,9 +97,20 @@ def provider_status(state_type):
     return "canceled" if state_type in ("canceled", "duplicate") else "open"
 
 
+def _block_matches(issue):
+    return re.findall(r"```contract-master\s*\n(.*?)\n```", issue.get("description") or "", re.S)
+
+
+def _label_names(issue):
+    labels = issue.get("labels")
+    if not isinstance(labels, list):
+        return set()
+    return {str(label.get("name", "")).lower() for label in labels if isinstance(label, dict)}
+
+
 def normalize(full):
     issue = full["issue"]
-    matches = re.findall(r"```contract-master\s*\n(.*?)\n```", issue.get("description") or "", re.S)
+    matches = _block_matches(issue)
     if len(matches) != 1:
         raise ContractError("Missing one complete contract-master block; goal, scope and acceptance required")
     data = json.loads(matches[0])
@@ -132,7 +143,24 @@ def normalize(full):
 
 def awaiting_approval(issue):
     """True while the issue still carries the label Claude adds to every issue it writes."""
-    return any(str(label.get("name", "")).lower() == APPROVAL_LABEL for label in issue.get("labels") or [])
+    return APPROVAL_LABEL in _label_names(issue)
+
+
+def validate_issue(registry, full):
+    """Validate a full Linear issue read-only against registry policy before approval."""
+    issue = full["issue"]
+    held = awaiting_approval(issue)
+    if full.get("children"):
+        if _block_matches(issue):
+            raise ContractError("Tracking parent must not carry a contract-master block")
+        return {"valid": True, "identifier": issue["identifier"], "kind": "tracking",
+                "awaiting_approval": held, "status": provider_status(issue["state"]["type"])}
+    snapshot = normalize(full)
+    if not validate_registered_issue(registry, snapshot):
+        raise ContractError("Unregistered project/repository")
+    return {"valid": True, "identifier": snapshot["identifier"], "repo_id": snapshot["repo_id"],
+            "kind": snapshot["kind"], "awaiting_approval": held, "status": snapshot["status"],
+            "dependencies": snapshot["dependencies"]}
 
 
 class Intake:
@@ -164,9 +192,16 @@ class Intake:
             reason = "Awaiting approval: remove the " + APPROVAL_LABEL + " label"
             self.manager.invalidate_issue(summary["id"], reason)
             return {"queued": False, "issue": summary["identifier"], "reason": reason}
+        if full.get("children"):
+            reason = "Tracking parent; executable children own the work"
+            self.manager.invalidate_issue(summary["id"], reason)
+            return {"queued": False, "issue": summary["identifier"], "reason": reason}
+        labels = _label_names(full["issue"])
+        if MANUAL_LABEL in labels or (OPS_LABEL in labels and not _block_matches(full["issue"])):
+            reason = "Manual/ops issue; automation skipped"
+            self.manager.invalidate_issue(summary["id"], reason)
+            return {"queued": False, "issue": summary["identifier"], "reason": reason}
         try:
-            if full.get("children"):
-                raise ContractError("Tracking parent; executable children own the work")
             snapshot = normalize(full)
             related = [r["relatedIssue"] for r in full.get("relations", []) if "relatedIssue" in r]
             references = {issue["id"]: issue.get("identifier") for issue in related}
@@ -197,23 +232,27 @@ class LinearTransport:
     def marker(entry):
         return "<!-- contract-master:" + digest(entry["key"]) + " -->"
 
-    def lookup(self, entry):
+    def _lookup(self, entry):
         full = self.orca.issue(entry["issue"], self.workspace)
         payload = json.loads(entry["payload"])
         if payload["kind"] == "status":
             if full["issue"]["state"]["name"] == payload["state"]:
-                return {"observed_state": payload["state"]}
+                return {"observed_state": payload["state"]}, full
         else:
             for comment in full.get("comments", []):
                 if self.marker(entry) in comment.get("body", ""):
-                    return {"comment_id": comment["id"], "reconciled": True}
-        return None
+                    return {"comment_id": comment["id"], "reconciled": True}, full
+        return None, full
+
+    def lookup(self, entry):
+        receipt, _ = self._lookup(entry)
+        return receipt
 
     def send(self, entry):
         payload = json.loads(entry["payload"])
         # Read first also handles a previous accepted write whose local ack was interrupted.
         try:
-            existing = self.lookup(entry)
+            existing, full = self._lookup(entry)
         except Exception as exc:
             raise BeforeSendError("Linear unavailable before any write") from exc
         if existing:
@@ -222,7 +261,7 @@ class LinearTransport:
             return self.orca.call("linear", "comment", "add", entry["issue"], "--workspace", self.workspace,
                                   "--body-file", "-", body=payload["body"] + "\n\n" + self.marker(entry))
         if payload["kind"] == "status":
-            current = self.orca.issue(entry["issue"], self.workspace)["issue"]["state"]
+            current = full["issue"]["state"]
             if current["type"] in ("completed", "canceled", "duplicate"):
                 raise ContractError("Closed issue state must be reconciled by Claude before update")
             return self.orca.call("linear", "status", "set", entry["issue"], "--workspace", self.workspace,

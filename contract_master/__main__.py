@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 from . import context, github, github_app, governance, turns
-from .adapters import Intake, LinearTransport, Orca
+from .adapters import Intake, LinearTransport, Orca, validate_issue
 from .contracts import ContractError, ROOT
 from .manager import Manager
 from .outbox import Outbox
@@ -17,7 +17,9 @@ SETTLEMENT = ("task", "token", "settlement_evidence")
 COMMANDS = {
     "doctor": (),
     "reconcile": (),
+    "flush": (),
     "flush-one": (),
+    "validate-issue": ("issue",),
     "export-handoffs": (),
     "intake": ("file",),
     "inspect-checkout": ("task", "workspace", "commit"),
@@ -138,8 +140,12 @@ def run(args):
         return manager.export_handoffs()
     if command == "reconcile":
         return Intake(manager, Orca(), registry["linear_workspace"]).reconcile()
+    if command == "flush":
+        return Outbox(manager.store).flush_all(LinearTransport(Orca(), registry["linear_workspace"]))
     if command == "flush-one":
         return Outbox(manager.store).flush_one(LinearTransport(Orca(), registry["linear_workspace"]))
+    if command == "validate-issue":
+        return validate_issue(registry, Orca().issue(args.issue, registry["linear_workspace"]))
     raise ContractError("Unknown command: " + command)
 
 

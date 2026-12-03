@@ -16,6 +16,8 @@ MATERIAL_FIELDS = ("issue_id", "repo_id", "base_commit", "goal", "allowed_scope"
 LABEL_PREFIX = "repo:"
 # Claude adds this to every issue it writes; a person removing it is the approval.
 APPROVAL_LABEL = "needs-approval"
+MANUAL_LABEL = "manual"
+OPS_LABEL = "type:ops"
 
 
 def route(registry, issue):
@@ -56,6 +58,24 @@ def queue_status(db, key, identifier, state):
     Store.enqueue(db, key, identifier, {"kind": "status", "state": state})
 
 
+def validate_registered_issue(registry, issue):
+    """Verify an executable issue snapshot against registered repository scope and checks."""
+    validate("issue", issue)
+    repo = registry["repositories"].get(issue["repo_id"])
+    if not repo or issue["project_id"] not in repo["linear_projects"]:
+        return None
+    route(registry, issue)
+    if issue["base_commit"] == "0" * 40:
+        raise ContractError("Placeholder base commit is not executable")
+    for path in issue["allowed_scope"]:
+        safe_path(path)
+        if not within(path, repo["allowed_scope"]):
+            raise ContractError("Issue cannot expand registered scope")
+    if not set(issue["required_checks"]).issubset(repo["checks"]):
+        raise ContractError("Issue cannot introduce commands")
+    return repo
+
+
 class Manager:
     def __init__(self, database, registry):
         self.store = Store(database)
@@ -67,20 +87,10 @@ class Manager:
 
     def intake(self, issue):
         """Accept only current, fully fetched snapshots from the trusted intake adapter."""
-        validate("issue", issue)
-        repo = self.registry["repositories"].get(issue["repo_id"])
-        if not repo or issue["project_id"] not in repo["linear_projects"]:
+        repo = validate_registered_issue(self.registry, issue)
+        if not repo:
             self.invalidate_issue(issue["issue_id"], "Project/repository no longer registered")
             return {"queued": False, "reason": "Unregistered project/repository"}
-        route(self.registry, issue)
-        if issue["base_commit"] == "0" * 40:
-            raise ContractError("Placeholder base commit is not executable")
-        for path in issue["allowed_scope"]:
-            safe_path(path)
-            if not within(path, repo["allowed_scope"]):
-                raise ContractError("Issue cannot expand registered scope")
-        if not set(issue["required_checks"]).issubset(repo["checks"]):
-            raise ContractError("Issue cannot introduce commands")
         material = {k: issue[k] for k in MATERIAL_FIELDS}
         revision = digest(material)
         task_id = "task-" + digest([issue["issue_id"], revision])[:24]

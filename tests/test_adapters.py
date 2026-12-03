@@ -1,8 +1,9 @@
 import json
-from contract_master.adapters import Intake, Orca, normalize, provider_status
+from contract_master.adapters import Intake, LinearTransport, Orca, normalize, provider_status, validate_issue
 from contract_master.contracts import ContractError, ProviderError
 from contract_master.github import GitHub
-from support import WorkflowFixture, A, B, C
+from contract_master.outbox import BeforeSendError, Outbox
+from support import FakeLinear, WorkflowFixture, A, B, C
 
 
 REPO = "https://github.com/example/repo"
@@ -106,6 +107,103 @@ class AdapterTests(WorkflowFixture):
         full = self.full()
         del full["issue"]["labels"]
         self.assertIn("Issue labels missing", self.reconcile_with(full)[0]["reason"])
+
+    def test_non_list_labels_reach_normal_triage(self):
+        full = self.full()
+        full["issue"]["labels"] = {"bad": "shape"}
+        self.assertIn("Issue labels missing", self.reconcile_with(full)[0]["reason"])
+
+    def test_tracking_parent_and_manual_ops_remain_unqueued_without_comment(self):
+        parent = self.full(children=[{"id": "child"}])
+        parent["issue"]["description"] = "Tracking work"
+        ops = self.full()
+        ops["issue"]["labels"] = [{"id": "l1", "name": "type:ops"}]
+        ops["issue"]["description"] = "Owner manual step"
+        manual = self.full()
+        manual["issue"]["labels"] = [{"id": "l2", "name": "manual"}]
+        for full in (parent, ops, manual):
+            before = self.outbox_count()
+            result = self.reconcile_with(full)
+            self.assertFalse(result[0]["queued"])
+            self.assertEqual(self.outbox_count(), before)
+        ops_with_block = self.full()
+        ops_with_block["issue"]["labels"] = [{"id": "l1", "name": "type:ops"}]
+        self.assertTrue(self.reconcile_with(ops_with_block)[0]["queued"])
+
+    def test_linear_transport_status_reuses_lookup_and_blocks_closed(self):
+        class StubOrca:
+            def __init__(self, state):
+                self.state, self.issues, self.calls = state, 0, []
+                self.comments = []
+
+            def issue(self, issue_id, workspace):
+                self.issues += 1
+                return {"issue": {"state": self.state}, "comments": self.comments}
+
+            def call(self, *argv, body=None):
+                self.calls.append((argv, body))
+                return {"ok": True}
+
+        entry = {"key": "k1", "issue": "TEST-1", "payload": json.dumps({"kind": "status", "state": "In Review"})}
+        orca = StubOrca({"name": "In Progress", "type": "started"})
+        LinearTransport(orca, "ws").send(entry)
+        self.assertEqual(orca.issues, 1)
+        self.assertEqual(orca.calls[0][0][:4], ("linear", "status", "set", "TEST-1"))
+
+        orca = StubOrca({"name": "In Review", "type": "started"})
+        self.assertEqual(LinearTransport(orca, "ws").send(entry), {"observed_state": "In Review"})
+        self.assertEqual(orca.calls, [])
+
+        orca = StubOrca({"name": "Done", "type": "completed"})
+        with self.assertRaises(ContractError):
+            LinearTransport(orca, "ws").send(entry)
+        self.assertEqual(orca.issues, 1)
+
+        comment = {"key": "c1", "issue": "TEST-1", "payload": json.dumps({"kind": "comment", "body": "PLAN"})}
+        orca = StubOrca({"name": "Todo", "type": "unstarted"})
+        transport = LinearTransport(orca, "ws")
+        transport.send(comment)
+        self.assertIn(transport.marker(comment), orca.calls[0][1])
+        orca.comments.append({"id": "cm-1", "body": "PLAN\n\n" + transport.marker(comment)})
+        self.assertEqual(transport.send(comment), {"comment_id": "cm-1", "reconciled": True})
+        self.assertEqual(len(orca.calls), 1)
+
+    def test_outbox_flush_all_drains_and_stops_on_offline_or_uncertain(self):
+        outbox = Outbox(self.manager.store)
+        outbox.enqueue("k1", "TEST-1", {"kind": "comment", "body": "one"})
+        outbox.enqueue("k2", "TEST-1", {"kind": "comment", "body": "two"})
+        linear = FakeLinear()
+        self.assertEqual(outbox.flush_all(linear), {"delivered": 2, "status": "empty"})
+        outbox.enqueue("k3", "TEST-1", {"kind": "comment", "body": "three"})
+        linear.offline = True
+        self.assertEqual(outbox.flush_all(linear), {"delivered": 0, "status": "offline"})
+        linear.offline = False
+        linear.lose_ack = True
+        self.assertEqual(outbox.flush_all(linear), {"delivered": 0, "status": "uncertain"})
+
+    def test_validate_issue_checks_read_only_without_mutating_state(self):
+        full = self.full()
+        full["issue"]["labels"].append({"id": "l2", "name": "needs-approval"})
+        report = validate_issue(self.registry, full)
+        self.assertTrue(report["valid"])
+        self.assertTrue(report["awaiting_approval"])
+        self.assertEqual(report["kind"], "executable")
+        self.assertEqual(self.outbox_count(), 0)
+        with self.manager.store.transaction() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0], 0)
+
+        bad_scope = self.full()
+        bad_scope["issue"]["description"] = bad_scope["issue"]["description"].replace('"src", "tests"', '"secrets"')
+        with self.assertRaises(ContractError):
+            validate_issue(self.registry, bad_scope)
+
+        parent_with_block = self.full(children=[{"id": "child"}])
+        with self.assertRaises(ContractError):
+            validate_issue(self.registry, parent_with_block)
+
+        valid_parent = self.full(children=[{"id": "child"}])
+        valid_parent["issue"]["description"] = "Tracking parent"
+        self.assertEqual(validate_issue(self.registry, valid_parent)["kind"], "tracking")
 
     def test_only_open_incomplete_issues_get_triage_comments(self):
         for state, comments in (("completed", 0), ("canceled", 0), ("started", 1), ("backlog", 1)):

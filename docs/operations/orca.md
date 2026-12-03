@@ -16,17 +16,20 @@ No Orca automation existed at bootstrap. `config/orca-automation.json` records t
 one Orca-owned schedule. It was installed at pilot gate 7 as automation
 `dc0657b8-923e-4d65-a57f-0a1d8b8ab4a9` on NTNSG-RH1 (every ten minutes) and moved
 on 2026-11-03 to `c0e63d16-c147-40b2-bb1b-5698891f2ff0` on ntnsg-rh3 (hourly,
-fresh session per run). The CLI exposed scheduled triggers,
-not a verified Linear webhook registration capability. Full reconciliation is the
-working intake path. A future existing webhook can wake the **same** coordinator;
+fresh session per run). 1.4.281+ also exposes Linear event triggers (`linear.issue_created`,
+`linear.issue_moved`) used by the advisory Intake desk bot, though Orca starts nothing
+for the owner's own Linear changes. Full reconciliation remains the working intake path.
+A future existing webhook can wake the **same** coordinator;
 it must fetch current issues and call the same manager, not create another scheduler.
 No webhook server, cron daemon or autonomous harness poller is installed here.
 
 `python3 -m contract_master reconcile` is a one-shot read/triage pass. It uses
 `linear list-issues --project UUID --workspace UUID` and full issue reads, pages
 listings, rejects partial/capped required context and revisits stored waiting
-snapshots. It enqueues comments locally; `flush-one` is the separate serialized
-writer. Both are suitable for a bounded Orca coordinator turn.
+snapshots. It enqueues comments locally; `flush-one` (or `flush` to drain until
+`empty`, `offline`, or `uncertain`) is the separate serialized writer, and
+`validate-issue <ISSUE>` validates an issue read-only against registry policy before
+approval. All are suitable for a bounded Orca coordinator turn.
 
 A failed or incomplete provider read (`ProviderError`) says nothing about the
 issue. That issue is skipped with `retry: true` in the output: no triage comment,
@@ -90,7 +93,9 @@ A refused `worker-start` never reached Orca: no Dispatch exists, so fix the flag
 start once. A manual coordinator turn is guarded the same way once it runs
 `turn-start`. Outside turns, sessions get the rules as text through `CLAUDE.md`.
 While any turn lease is live, every Claude session in this checkout is guarded,
-including a person's; that matches the precheck's clean-`main` rule. To release a lease
+including a person's chat session on the coordinator host (so Linear writes from chat
+are also blocked until `turn-end` or lease expiry); that matches the precheck's
+clean-`main` rule. To release a lease
 left by a crashed turn, wait for it to expire rather than deleting it.
 
 ## Advisory bots
