@@ -93,6 +93,43 @@ While any turn lease is live, every Claude session in this checkout is guarded,
 including a person's; that matches the precheck's clean-`main` rule. To release a lease
 left by a crashed turn, wait for it to expire rather than deleting it.
 
+## Advisory bots
+
+Orca bots (installed Orca **1.4.281**) watch the workflow for the owner. They are
+advisory: each reads and reports to its owner's chat only. A bot never writes Linear
+(no comments, labels, status or description edits), never comments on, reviews,
+approves or merges a pull request, never releases a worker and never deletes a
+workspace. Bots hold no manager token and are not in the
+[ownership table](../policies/workflow.md#boundaries). A bot finding is a hint, like
+a notification: the coordinator still reads current state before acting. The
+read-only boundary lives in each bot's `SOUL.md` and automation prompt; no setting
+enforces it, so review both before widening a bot.
+
+Created 2026-12-03 on ntnsg-rh3 (`~/.orca/bots/<name>`), all on Codex, all times
+Asia/Singapore:
+
+| Bot | Automation | Wakes on | Reports |
+|---|---|---|---|
+| Intake desk | `8c4e078c-1cbe-4f42-8d1c-1c1fa1b596c6` | weekdays 08:00 | `needs-approval` issues and their age, `allowed_scope` missing pinned test files, stale, duplicate or unassigned backlog |
+| Intake desk | `10891a78-8939-40b3-9c1a-e9dba4550207` | `linear.issue_created`, `linear.issue_moved` in D3S | the same checks for that issue |
+| PR desk | `b131debd-c1bc-43b6-a927-e38048cdbeba` | weekdays 09:00-17:00, every 2 hours | every check suite on each open PR's head SHA, a human's `CHANGES_REQUESTED`, merged `task/…` PRs still awaiting Claude's final confirmation |
+| PR desk | `bcb8b7f0-def8-446c-a5fd-187f442040af` | `github.pr_opened`, `github.ci_failed`, `github.review`, `github.pr_merged` in the six registered repositories | the same checks for that PR |
+| Ops watch | `b70ed51c-dead-49f0-8810-2261c46c2e46` | hourly | `doctor` blockers, workers gone without `worker_done`, escalations, idle tasks, a missed coordinator run; once a day workspace cleanup candidates and Orca versions per host |
+| Owner briefing | `1595e58f-8cbc-4795-b148-be1a515f361d` | weekdays 08:30 | one briefing built from the three bots above |
+
+Event automations use `--results-to chat`: the default for an automation that only
+events start answers in the issue or PR thread, which would be a write. Orca starts
+nothing for the owner's own Linear changes, so issues Claude writes in a chat (as the
+owner) reach Intake desk only through its 08:00 check. `github.ci_passed` and
+`github.ci_finished` follow one named PR only, so PR desk's schedule covers passing
+checks.
+
+Docs upkeep and Security check stay separate bots. The schedules of the replaced
+single-purpose bots (Workspace cleanup, the monthly D3space backlog report) were
+disabled on 2026-12-03; Backlog cleanup, Project briefing, OrcaUP and Pull request
+review had none active. A bot is never a second scheduler for tasks: only the
+coordinator automation above triages, plans and dispatches.
+
 ## Durable authority
 
 The manager SQLite database is local to one coordinator host, with WAL, full
