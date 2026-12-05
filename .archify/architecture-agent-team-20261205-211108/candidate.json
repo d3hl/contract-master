@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Contract Master Agent Team",
+    "output": "docs/architecture/agent-team-archify.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/d3hl/contract-master",
+      "provider": "github",
+      "revision": "2254c5dfb9616fac746636ba4f8b7fc6a1c0c3f8"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "person", "type": "external", "label": "Person", "sublabel": "asks in chat · approves", "icon": "person",
+      "sources": [{ "path": "docs/policies/workflow.md", "line": 13 }] },
+    { "id": "claude_chat", "type": "backend", "label": "Claude · chat", "sublabel": "writes Linear issues", "tag": "adds needs-approval",
+      "sources": [{ "path": "docs/policies/workflow.md", "line": 47 }, { "path": "docs/policies/workflow.md", "line": 60 }] },
+    { "id": "linear", "type": "external", "label": "Linear", "sublabel": "issues · plans · HANDOFF", "tag": "held until label removed",
+      "sources": [{ "path": "docs/policies/workflow.md", "line": 7 }, { "path": "contract_master/manager.py", "line": 18 }] },
+    { "id": "coordinator", "type": "backend", "label": "Orca coordinator", "sublabel": "Claude turn · full issue read", "tag": "daily 12:00 SGT · opus/high",
+      "sources": [{ "path": "config/orca-automation.json", "line": 5 }, { "path": "config/orca-automation.json", "line": 10 }, { "path": "docs/policies/workflow.md", "line": 9 }] },
+    { "id": "guard", "type": "security", "label": "Role guard", "sublabel": "active while lease held", "tag": "no edits · merges · Linear writes",
+      "sources": [{ "path": "docs/operations/orca.md", "line": 70 }, { "path": "docs/operations/orca.md", "line": 81 }, { "path": "contract_master/guard.py", "line": 77 }] },
+    { "id": "manager", "type": "database", "label": "Manager", "sublabel": "SQLite queue · turn lease", "tag": "owners · attempts",
+      "sources": [{ "path": "docs/operations/orca.md", "line": 58 }] },
+    { "id": "outbox", "type": "messagebus", "label": "Linear outbox", "sublabel": "serialized · only writer",
+      "sources": [{ "path": "contract_master/outbox.py", "line": 14 }] },
+    { "id": "claude_plan", "type": "backend", "label": "Claude · plan", "sublabel": "investigate · bounded plan",
+      "sources": [{ "path": "docs/policies/workflow.md", "line": 78 }] },
+    { "id": "deepseek", "type": "backend", "label": "DeepSeek", "sublabel": "OpenCode · rh1-d3", "tag": "implements + tests",
+      "sources": [{ "path": "config/deepseek-runner.json", "line": 15 }, { "path": "docs/operations/worker-host.md", "line": 3 }] },
+    { "id": "openrouter", "type": "cloud", "label": "OpenRouter", "sublabel": "DeepSeek model API",
+      "sources": [{ "path": "docs/operations/worker-host.md", "line": 41 }] },
+    { "id": "codex", "type": "security", "label": "Codex", "sublabel": "verify SHA · codex-merge", "tag": "d3hl-codex",
+      "sources": [{ "path": "docs/policies/workflow.md", "line": 86 }, { "path": "docs/policies/workflow.md", "line": 97 }] },
+    { "id": "github", "type": "external", "label": "GitHub", "sublabel": "6 registered repos · PRs", "tag": "PR by d3hl-orca",
+      "sources": [{ "path": "docs/policies/workflow.md", "line": 90 }, { "path": "config/registry.json", "line": 427 }] },
+    { "id": "claude_confirm", "type": "backend", "label": "Claude · confirm", "sublabel": "rechecks merged commit",
+      "sources": [{ "path": "docs/policies/workflow.md", "line": 106 }] },
+    { "id": "escalation", "type": "external", "label": "Human escalation", "sublabel": "2nd fail · PR veto", "icon": "person",
+      "sources": [{ "path": "docs/policies/workflow.md", "line": 95 }, { "path": "docs/policies/workflow.md", "line": 102 }] },
+    { "id": "bundle", "type": "database", "label": "Context bundle", "sublabel": "pinned reviewed master", "tag": "read-only",
+      "sources": [{ "path": "docs/policies/context-and-security.md", "line": 3 }, { "path": "config/registry.json", "line": 5 }] },
+    { "id": "onepassword", "type": "security", "label": "1Password", "sublabel": "App keys · op read", "tag": "coordinator side only",
+      "sources": [{ "path": "docs/policies/context-and-security.md", "line": 47 }] },
+    { "id": "bots", "type": "external", "label": "Advisory bots", "sublabel": "read · report to owner", "tag": "never write Linear",
+      "sources": [{ "path": "docs/operations/orca.md", "line": 101 }, { "path": "docs/operations/orca.md", "line": 104 }] }
+  ],
+  "boundaries": [
+    { "kind": "security-group", "label": "Coordinator · ntnsg-rh3 · trusted", "wraps": ["coordinator", "guard", "manager", "outbox"] },
+    { "kind": "security-group", "label": "Worker sandbox · NTNSG-RH1", "wraps": ["deepseek"] }
+  ],
+  "connections": [
+    { "id": "asks", "from": "person", "to": "claude_chat", "label": "request", "variant": "emphasis" },
+    { "id": "writes-issue", "from": "claude_chat", "to": "linear", "label": "issue + needs-approval", "variant": "emphasis" },
+    { "id": "approves", "from": "person", "to": "linear", "label": "removes label = approve", "variant": "security" },
+    { "id": "reads-issue", "from": "linear", "to": "coordinator", "label": "full issue read", "variant": "emphasis" },
+    { "id": "guards", "from": "guard", "to": "coordinator", "label": "blocks off-role calls", "variant": "security" },
+    { "id": "triage-claim", "from": "coordinator", "to": "manager", "label": "triage · lease · claim", "variant": "emphasis" },
+    { "id": "plan-phase", "from": "manager", "to": "claude_plan", "label": "planning", "variant": "emphasis" },
+    { "id": "plan-dispatch", "from": "claude_plan", "to": "deepseek", "label": "worker-start --on rh1-d3", "variant": "emphasis" },
+    { "id": "output-sha", "from": "deepseek", "to": "codex", "label": "result @ SHA", "variant": "emphasis" },
+    { "id": "rework", "from": "codex", "to": "deepseek", "label": "rework (2 attempts)", "variant": "dashed" },
+    { "id": "open-pr", "from": "manager", "to": "github", "label": "open-pr" },
+    { "id": "approve-merge", "from": "codex", "to": "github", "label": "check · approve · merge", "variant": "emphasis" },
+    { "id": "merge-facts", "from": "github", "to": "claude_confirm", "label": "merge facts", "variant": "emphasis" },
+    { "id": "enqueue-done", "from": "claude_confirm", "to": "outbox", "label": "enqueue Done", "variant": "emphasis" },
+    { "id": "write-done", "from": "outbox", "to": "linear", "label": "plans · status · Done", "variant": "emphasis" },
+    { "id": "escalate", "from": "codex", "to": "escalation", "label": "2nd fail", "variant": "security" },
+    { "id": "veto", "from": "escalation", "to": "github", "label": "change request", "variant": "security" },
+    { "id": "pinned-context", "from": "bundle", "to": "deepseek", "label": "pinned context" },
+    { "id": "app-keys", "from": "onepassword", "to": "codex", "label": "App keys", "variant": "security" },
+    { "id": "model-calls", "from": "deepseek", "to": "openrouter", "label": "model calls" },
+    { "id": "bot-reads", "from": "linear", "to": "bots", "label": "read only", "variant": "dashed" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Primary path", "items": [
+      "Person asks Claude in chat → Claude writes the Linear issue with needs-approval → the person removes the label to approve it",
+      "Daily coordinator turn (12:00 SGT, opus/high on ntnsg-rh3) reads the issue in full → manager triages and claims → Claude plans",
+      "DeepSeek implements on rh1-d3 → open-pr opens the PR as d3hl-orca → Codex verifies the exact SHA and merges as d3hl-codex → Claude rechecks the merged commit → outbox writes Done"] },
+    { "dot": "rose", "title": "Trust boundary", "items": [
+      "While a turn lease is live, the role guard blocks file edits outside temp, git commit/push, gh pr merge, handoffs to Claude, worker-start except to a registered DeepSeek runner, and Linear writes",
+      "Claude writes Linear only in a chat with a person, always with needs-approval; Claude never removes the label. Every workflow write goes through the outbox",
+      "DeepSeek runs in a systemd sandbox on NTNSG-RH1: no GitHub credential, no sudo, never pushes. GitHub App keys are read with op read on the coordinator only",
+      "Two implementation attempts, then a human; a human change request blocks completion"] },
+    { "dot": "amber", "title": "Around the core", "items": [
+      "Registered: contract-master, cf-mcp-gw, action1-dashboard, corp-integrated-dashboard, pve-orchenv, subscription-tracker",
+      "Governance PRs on contract-master: review-scan → Codex review-inspect/verify → review-merge → Claude review-confirm; no Linear write",
+      "Advisory Orca bots (Intake desk, PR desk, Ops watch, Owner briefing) read and report to the owner only",
+      "Plans may use Context7 for library docs and Mem0 as optional memory; neither is a source of truth"] }
+  ]
+}
