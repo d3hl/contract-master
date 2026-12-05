@@ -171,16 +171,18 @@ class Intake:
         """Full project reconciliation, one bounded invocation; Orca owns cadence."""
         projects = {p for r in self.manager.registry["repositories"].values() for p in r["linear_projects"]}
         outcomes = []
+        failed_refreshes = set()
         for project in sorted(projects):
             # A failed listing still aborts the pass: without it the project cannot be enumerated.
             for summary in self.orca.project_issues(project, self.workspace):
                 try:
                     outcomes.append(self._triage(summary))
                 except ProviderError as exc:
+                    failed_refreshes.add(summary["id"])
                     # A failed read says nothing about the issue: no comment, no fencing. The next pass retries.
                     outcomes.append({"queued": False, "issue": summary.get("identifier"),
                                      "reason": "Provider read failed: " + str(exc), "retry": True})
-        outcomes.extend(self.manager.reconsider())
+        outcomes.extend(self.manager.reconsider(exclude=failed_refreshes))
         return outcomes
 
     def _triage(self, summary):
@@ -248,7 +250,7 @@ class LinearTransport:
         receipt, _ = self._lookup(entry)
         return receipt
 
-    def send(self, entry):
+    def send(self, entry, authorize=None):
         payload = json.loads(entry["payload"])
         # Read first also handles a previous accepted write whose local ack was interrupted.
         try:
@@ -258,12 +260,16 @@ class LinearTransport:
         if existing:
             return existing
         if payload["kind"] == "comment":
+            if authorize is not None:
+                authorize()
             return self.orca.call("linear", "comment", "add", entry["issue"], "--workspace", self.workspace,
                                   "--body-file", "-", body=payload["body"] + "\n\n" + self.marker(entry))
         if payload["kind"] == "status":
             current = full["issue"]["state"]
             if current["type"] in ("completed", "canceled", "duplicate"):
                 raise ContractError("Closed issue state must be reconciled by Claude before update")
+            if authorize is not None:
+                authorize()
             return self.orca.call("linear", "status", "set", entry["issue"], "--workspace", self.workspace,
                                   "--to", payload["state"])
         raise ContractError("Unsupported outbox operation")

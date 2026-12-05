@@ -16,6 +16,14 @@ If it is refused, another turn is active: stop and report without any other acti
 Run `turn-renew <lease>` before every wait or long step and at least every 30
 minutes; if renewal reports the lease lost, stop at once with no further writes. Run
 `turn-end <lease>` as the last action, after the HANDOFF is recorded.
+Pass `--lease <lease>` to every task/outbox mutation, including `reconcile`, `claim`,
+report submissions, `prepare-dispatch`, `open-pr`, `codex-merge`, `handoff`, `flush`
+and `flush-one`. A task ownership token alone is insufficient. Read-only inspection
+remains available without a lease. Do not recover a lost lease by reusing a task token.
+`export-handoffs` also requires `--lease <lease>` because it publishes files.
+If an outbox send returns a structured not-sent recovery receipt, preserve it in
+HANDOFF. A later turn with a valid lease may pass that exact receipt to
+`recover-not-sent`; never infer a not-sent outcome from a timeout or missing readback.
 
 Read registry, doctor report, latest Linear HANDOFF and local unsynced handoffs.
 Recover the manager database and recorded Orca Run/Task/Dispatch/request identities

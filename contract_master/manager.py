@@ -3,6 +3,7 @@ import copy
 import json
 import os
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from . import context, github, github_app, phases
 from .contracts import ContractError, digest, safe_path, validate, within
@@ -76,13 +77,22 @@ def validate_registered_issue(registry, issue):
     return repo
 
 
+class _HeadMoved(ContractError):
+    def __init__(self, commit):
+        self.commit = commit
+        super().__init__("PR head moved; verify the new head")
+
+
 class Manager:
-    def __init__(self, database, registry):
+    def __init__(self, database, registry, lease=None):
+        from .turns import TurnLease
         self.store = Store(database)
         self.registry = registry
+        self.lease = lease
+        self.store.authorize = lambda db: TurnLease(self.store).require(db, self.lease)
 
     def task(self, task_id):
-        with self.store.transaction() as db:
+        with self.store.transaction(write=False) as db:
             return Store.task(db, task_id)
 
     def intake(self, issue):
@@ -165,10 +175,10 @@ class Manager:
                 task["needs_replan"] = True
                 Store.save(db, task)
 
-    def reconsider(self):
-        with self.store.transaction() as db:
+    def reconsider(self, exclude=()):
+        with self.store.transaction(write=False) as db:
             snapshots = [json.loads(r[0]) for r in db.execute("SELECT data FROM snapshots ORDER BY issue")]
-        return [self.intake(s) for s in snapshots]
+        return [self.intake(s) for s in snapshots if s["issue_id"] not in exclude]
 
     def claim(self, task_id, owner, workspace, branch):
         workspace = os.path.normcase(str(Path(workspace).resolve()))
@@ -364,11 +374,13 @@ class Manager:
         if pull and pull["state"] != "open" and not already_merged:
             raise ContractError("PR for task branch is closed; escalate instead of reopening")
         if not pull or pull["head"]["sha"] != commit:
-            app.push(task["workspace"], commit, branch)
+            with self._provider_write(task_id, token, "open_pr", commit):
+                app.push(task["workspace"], commit, branch)
         if not pull:
             body = ("Related to " + issue["identifier"] + "\n\nGoal: " + issue["goal"] + "\n\nAcceptance:\n"
                     + "".join("- " + c + "\n" for c in issue["acceptance_criteria"]) + "\nTask: " + task_id)
-            pull = app.open_pull(branch, github_app.base_branch(task["policy"]), issue["goal"], body)
+            with self._provider_write(task_id, token, "open_pr", commit):
+                pull = app.open_pull(branch, github_app.base_branch(task["policy"]), issue["goal"], body)
         pull = app.pull(pull["number"])
         if pull["head"]["sha"] != commit:
             raise ContractError("PR head differs from output commit")
@@ -390,6 +402,34 @@ class Manager:
                 steps.pop("stopped", None)  # an earlier stop was resolved before this merge
             Store.save(db, task)
 
+    @contextmanager
+    def _provider_write(self, task_id, token, operation, commit):
+        # Keep invalidation and turn takeover outside the authorization/write interval.
+        try:
+            with self.store.transaction() as db:
+                task = self._owned(db, task_id, token, operation)
+                if task["output_commit"] != commit:
+                    raise ContractError("Output commit changed before provider write")
+                yield db, task
+        except _HeadMoved as exc:
+            # The failed provider authorization transaction has rolled back and released its lock.
+            self.observe_head(task_id, token, exc.commit)
+            raise ContractError(str(exc)) from None
+
+    def _authorize_merge(self, db, task, app, number, commit):
+        verification = task["verification"]
+        if not verification or verification["verdict"] != "pass" or verification["reviewed_commit"] != commit:
+            raise ContractError("Passing Codex verification of the output commit required")
+        pull = app.pull(number)
+        if pull["head"]["sha"] != commit:
+            raise _HeadMoved(pull["head"]["sha"])
+        if (pull.get("base") or {}).get("ref") != github_app.base_branch(task["policy"]):
+            raise ContractError("PR target branch moved; verify again")
+        if github.human_veto(github.latest_reviews(app.reviews(number))):
+            raise ContractError("A human requested changes; escalate instead of merging")
+        # Provider reads can outlast the lease even though the SQLite lock prevents takeover.
+        self.store.authorize(db)
+
     def codex_merge(self, task_id, token, app, reader):
         """Codex checks, approves and merges the exact verified commit, then the read-only gate confirms it."""
         with self.store.transaction() as db:
@@ -408,6 +448,8 @@ class Manager:
             if not pull.get("merged"):
                 self.observe_head(task_id, token, pull["head"]["sha"])
             raise ContractError("PR head moved after verification; verify the new head")
+        if (pull.get("base") or {}).get("ref") != github_app.base_branch(task["policy"]):
+            raise ContractError("PR target branch moved; verify again")
         if (pull["user"]["login"], pull["user"]["type"]) == (identity["login"], identity["type"]):
             raise ContractError("The merge App cannot approve a PR it opened")
         latest = github.latest_reviews(app.reviews(number))
@@ -419,13 +461,19 @@ class Manager:
             if not any(r["app"]["id"] == app.app_id and r["head_sha"] == commit and r["conclusion"] == "success"
                        for r in runs):
                 summary = "Codex verified " + commit + " for " + task_id + ". " + verification["diff_evidence"]
-                app.create_check(commit, summary)
+                with self._provider_write(task_id, token, "codex_merge", commit) as (db, current):
+                    self._authorize_merge(db, current, app, number, commit)
+                    app.create_check(commit, summary)
             self._merge_step(task_id, token, "check", commit)
             if not github.approved_by(latest, identity, commit):
-                app.approve(number, commit, "Codex verification passed for " + commit)
+                with self._provider_write(task_id, token, "codex_merge", commit) as (db, current):
+                    self._authorize_merge(db, current, app, number, commit)
+                    app.approve(number, commit, "Codex verification passed for " + commit)
             self._merge_step(task_id, token, "approved", commit)
             try:
-                app.merge(number, commit)
+                with self._provider_write(task_id, token, "codex_merge", commit) as (db, current):
+                    self._authorize_merge(db, current, app, number, commit)
+                    app.merge(number, commit)
             except github_app.GitHubWriteError as exc:
                 if exc.status not in (405, 409, 422):
                     raise
@@ -533,8 +581,9 @@ class Manager:
 
     def export_handoffs(self):
         directory = self.store.path.parent / "handoffs"
-        directory.mkdir(exist_ok=True)
+        # Serialize snapshot reading and file publication with handoff updates and other exports.
         with self.store.transaction() as db:
+            directory.mkdir(exist_ok=True)
             for row in db.execute("SELECT task,data FROM handoffs"):
                 path = directory / (row["task"] + ".json")
                 temp = path.with_suffix(".tmp")

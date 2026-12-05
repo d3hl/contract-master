@@ -8,7 +8,8 @@ from . import context, github, github_app, governance, turns
 from .adapters import Intake, LinearTransport, Orca, validate_issue
 from .contracts import ContractError, ROOT
 from .manager import Manager
-from .outbox import Outbox
+from .outbox import Outbox, SendNotAttempted
+from .store import Store
 
 REPORT = ("task", "token", "file")
 SETTLEMENT = ("task", "token", "settlement_evidence")
@@ -19,6 +20,7 @@ COMMANDS = {
     "reconcile": (),
     "flush": (),
     "flush-one": (),
+    "recover-not-sent": ("file",),
     "validate-issue": ("issue",),
     "export-handoffs": (),
     "intake": ("file",),
@@ -65,6 +67,13 @@ REPORT_METHODS = {
     "orca-receipt": "record_orca_receipt",
 }
 
+LEASE_COMMANDS = set(REPORT_METHODS) | {
+    "intake", "reconcile", "claim", "prepare-dispatch", "observe-head", "confirm-merge",
+    "open-pr", "codex-merge", "release", "supersede", "flush", "flush-one", "recover-not-sent",
+    "export-handoffs",
+    "review-refresh", "review-scan", "review-verify", "review-merge", "review-confirm",
+}
+
 
 def read(path):
     return json.loads(Path(path).read_text())
@@ -81,7 +90,7 @@ def parser():
             command.add_argument(argument)
         if name in ("prepare-dispatch", "open-pr", "codex-merge", "review-merge"):
             command.add_argument("--live", action="store_true")
-        if name in ("review-refresh", "review-scan", "review-verify", "review-merge", "review-confirm"):
+        if name in LEASE_COMMANDS:
             command.add_argument("--lease", required=True)
         if name in ("turn-start", "turn-renew"):
             command.add_argument("--minutes", type=int, default=turns.DEFAULT_MINUTES)
@@ -92,19 +101,19 @@ def parser():
 
 def run(args):
     registry = read(args.registry)
-    manager = Manager(args.database, registry)
     command = args.command
     if command.startswith("review-"):
-        return review_commands(manager.store, registry, args)
-    if command in REPORT_METHODS:
-        return getattr(manager, REPORT_METHODS[command])(args.task, args.token, read(args.file))
+        return review_commands(Store(args.database), registry, args)
     if command.startswith("turn-"):
-        lease = turns.TurnLease(manager.store)
+        lease = turns.TurnLease(Store(args.database))
         if command == "turn-start":
             return lease.start(args.minutes)
         if command == "turn-renew":
             return lease.renew(args.lease, args.minutes)
         return lease.end(args.lease) if command == "turn-end" else lease.check()
+    manager = Manager(args.database, registry, lease=getattr(args, "lease", None))
+    if command in REPORT_METHODS:
+        return getattr(manager, REPORT_METHODS[command])(args.task, args.token, read(args.file))
     if command == "doctor":
         from .readiness import report
         return report(registry)
@@ -144,6 +153,8 @@ def run(args):
         return Outbox(manager.store).flush_all(LinearTransport(Orca(), registry["linear_workspace"]))
     if command == "flush-one":
         return Outbox(manager.store).flush_one(LinearTransport(Orca(), registry["linear_workspace"]))
+    if command == "recover-not-sent":
+        return Outbox(manager.store).recover_not_sent(read(args.file))
     if command == "validate-issue":
         return validate_issue(registry, Orca().issue(args.issue, registry["linear_workspace"]))
     raise ContractError("Unknown command: " + command)
@@ -283,5 +294,8 @@ if __name__ == "__main__":
         main()
     # SubprocessError covers failed or timed-out git/gh calls, so errors stay JSON.
     except (ContractError, OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-        print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
+        failure = {"ok": False, "error": str(exc)}
+        if isinstance(exc, SendNotAttempted):
+            failure["recovery"] = exc.recovery
+        print(json.dumps(failure), file=sys.stderr)
         sys.exit(1)

@@ -573,9 +573,48 @@ class VerifyAndMergeTests(GovernanceFixture):
         record = self.verified("changes")
         self.assertEqual(record["phase"], "changes_requested")
         self.assertEqual(record["changes_verdicts"], 1)
-        record = self.gov.verify(self.lease, KEY, self.evidence(record, "changes"))
+        second = self.evidence(record, "changes")
+        second["corrections"] = ["Also correct the onboarding example"]
+        record = self.gov.verify(self.lease, KEY, second)
         self.assertEqual(record["phase"], "escalated")
         self.assertEqual(record["changes_verdicts"], 2)
+
+    def test_replayed_verification_does_not_consume_another_verdict(self):
+        for verdict in ("pass", "changes"):
+            with self.subTest(verdict=verdict):
+                self.setUp()
+                record = self.intake()
+                report = self.evidence(record, verdict)
+                accepted = self.gov.verify(self.lease, KEY, report)
+                replayed = self.gov.verify(self.lease, KEY, copy.deepcopy(report))
+                self.assertEqual(replayed, accepted)
+                self.assertEqual(self.gov.get(KEY), accepted)
+
+    def test_retargeted_pr_invalidates_verification_without_provider_writes(self):
+        self.verified()
+        app = self.app()
+        app.pulls[1]["base"]["ref"] = "release"
+        with self.assertRaises(ContractError):
+            self.merge(app)
+        self.assertEqual(app.writes, [])
+        record = self.gov.get(KEY)
+        self.assertEqual(record["phase"], "verifying")
+        self.assertIsNone(record["verification"])
+
+    def test_retarget_during_check_read_stops_before_provider_writes(self):
+        self.verified()
+        app = self.app()
+        original = app.check_runs
+
+        def retarget(commit):
+            app.pulls[1]["base"]["ref"] = "release"
+            return original(commit)
+
+        app.check_runs = retarget
+        with self.assertRaises(ContractError):
+            self.merge(app)
+        self.assertEqual(app.writes, [])
+        self.assertIsNone(self.gov.get(KEY)["verification"])
 
     def test_crash_points_rerun_without_duplicate_writes(self):
         for point in ("create_check", "approve", "merge"):
@@ -726,19 +765,17 @@ class VerifyAndMergeTests(GovernanceFixture):
     def test_lease_takeover_between_approve_and_merge_prevents_merge(self):
         self.verified()
         store, clock = self.store, self.clock
+        original = self.gov._step
 
-        class TakeoverApp(FakeApp):
-            def __init__(self):
-                super().__init__(login="codex-bot[bot]", app_id=7)
-
-            def approve(self, number, commit, body):
-                super().approve(number, commit, body)
+        def takeover(lease, key, head, step, value):
+            original(lease, key, head, step, value)
+            if step == "approved":
                 with store.transaction() as db:
                     db.execute("INSERT OR REPLACE INTO turn_lease VALUES(1,?,?)",
                                ("other", clock.now + 3600))
 
-        app = TakeoverApp()
-        app.pulls[1] = copy.deepcopy(self.pull)
+        self.gov._step = takeover
+        app = self.app()
         with self.assertRaises(ContractError):
             self.merge(app)
         self.assertEqual(len([write for write in app.writes if write[0] == "approve"]), 1)

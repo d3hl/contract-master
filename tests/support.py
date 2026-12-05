@@ -6,6 +6,8 @@ from pathlib import Path
 from contract_master import context
 from contract_master.manager import Manager
 from contract_master.outbox import BeforeSendError
+from contract_master.store import Store
+from contract_master.turns import TurnLease
 
 A = "a" * 40
 B = "b" * 40
@@ -20,9 +22,11 @@ class FakeLinear:
         self.offline = False
         self.lose_ack = False
 
-    def send(self, entry):
+    def send(self, entry, authorize=None):
         if self.offline:
             raise BeforeSendError("not sent")
+        if authorize is not None:
+            authorize()
         self.calls += 1
         self.messages[entry["key"]] = {"id": str(self.calls)}
         if self.lose_ack:
@@ -56,7 +60,9 @@ class WorkflowFixture(unittest.TestCase):
                 "url": "https://github.com/example/repo", "implementation_runner": "deepseek-portable",
                 "merge_identity": {"login": "codex-bot[bot]", "type": "Bot"}}}}
         self.database = self.root / "state" / "manager.sqlite3"
+        self.lease = TurnLease(Store(self.database)).start()["lease"]
         self.manager = Manager(self.database, self.registry)
+        self.manager.lease = self.lease
         self.issue = {"issue_id": "issue-1", "identifier": "TEST-1", "project_id": "project-1", "repo_id": "example/repo",
                       "base_commit": A, "kind": "executable", "goal": "Correct the parser", "allowed_scope": ["src", "tests"],
                       "acceptance_criteria": ["Reject malformed input"], "required_checks": ["unit"], "dependencies": [],
@@ -149,7 +155,7 @@ class FakeApp:
         self.pulls[number] = {"number": number, "state": "open", "merged": False, "html_url":
                               "https://github.com/example/repo/pull/" + str(number), "head": {"ref": branch,
                               "sha": getattr(self, "pushed", None)}, "user": {"login": self.opener[0],
-                              "type": self.opener[1]}}
+                              "type": self.opener[1]}, "base": {"ref": base}}
         return self.pulls[number]
 
     def pull(self, number):

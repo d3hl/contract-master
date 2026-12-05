@@ -48,7 +48,7 @@ class WorkflowTests(WorkflowFixture):
         other = copy.deepcopy(self.registry["repositories"]["example/repo"])
         other.update(linear_label="repo:other", linear_projects=["project-1"])
         self.registry["repositories"]["example/other"] = other
-        manager = Manager(self.database, self.registry)
+        manager = Manager(self.database, self.registry, lease=self.lease)
         rejected = {
             (): "Missing repository label repo:example",
             ("repo:example", "repo:other"): "Conflicting repository labels",
@@ -68,12 +68,12 @@ class WorkflowTests(WorkflowFixture):
         self.assertTrue(self.manager.intake(dict(self.issue, repo_labels=[]))["queued"])
         self.registry["repositories"]["example/other"] = dict(self.registry["repositories"]["example/repo"],
                                                             linear_label="repo:other")
-        manager = Manager(self.database, self.registry)
+        manager = Manager(self.database, self.registry, lease=self.lease)
         with self.assertRaises(ContractError):
             manager.intake(dict(self.issue, issue_id="issue-3", repo_labels=["repo:other"]))
 
     def test_03_concurrent_duplicate_intake(self):
-        other = Manager(self.database, self.registry)
+        other = Manager(self.database, self.registry, lease=self.lease)
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(pool.map(lambda n: (self.manager if n % 2 else other).intake(self.issue), range(20)))
         self.assertEqual(sum(r["queued"] for r in results), 1)
@@ -89,7 +89,7 @@ class WorkflowTests(WorkflowFixture):
     def test_05_restart_retains_identity_workspace_and_context(self):
         self.start(); self.implement()
         task = self.manager.task(self.task_id)
-        recovered = Manager(self.database, self.registry)
+        recovered = Manager(self.database, self.registry, lease=self.lease)
         self.assertEqual(recovered.task(self.task_id), task)
         self.assertEqual(recovered.claim(self.task_id, "coordinator", self.root / "workspace", "task/one"), self.token)
         with self.assertRaises(ContractError): recovered.claim(self.task_id, "other", self.root / "new", "task/new")
@@ -271,7 +271,9 @@ class WorkflowTests(WorkflowFixture):
         outbox.enqueue("one", "issue", {"kind": "comment", "body": "first"})
         outbox.enqueue("two", "issue", {"kind": "comment", "body": "second"})
         class Unknown(FakeLinear):
-            def send(self, entry):
+            def send(self, entry, authorize=None):
+                if authorize is not None:
+                    authorize()
                 self.calls += 1
                 raise TimeoutError()
         transport = Unknown()
@@ -291,7 +293,7 @@ class WorkflowTests(WorkflowFixture):
         receipt = {"run_id": "run", "orca_task_id": "ot", "dispatch_id": "od", "request_id": task["dispatch_request_id"],
                    "status": "unverifiable", "recovery": "Inspect original Dispatch; never launch another writer"}
         self.manager.record_orca_receipt(self.task_id, self.token, receipt)
-        recovered = Manager(self.database, self.registry)
+        recovered = Manager(self.database, self.registry, lease=self.lease)
         self.assertEqual(recovered.task(self.task_id)["orca_receipts"], [receipt])
 
     def test_independent_checkout_checks_real_git_diff_and_commit(self):

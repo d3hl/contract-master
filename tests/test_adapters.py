@@ -1,3 +1,4 @@
+import copy
 import json
 from contract_master.adapters import Intake, LinearTransport, Orca, normalize, provider_status, validate_issue
 from contract_master.contracts import ContractError, ProviderError
@@ -265,6 +266,35 @@ class AdapterTests(WorkflowFixture):
         result = Intake(self.manager, Source(), "workspace").reconcile()
         self.assertTrue(result[0]["retry"])
         self.assertTrue(result[1]["queued"])
+
+    def test_failed_refresh_cannot_queue_old_snapshot_when_dependency_completes(self):
+        old = dict(self.issue, dependencies=["dep-old"])
+        self.assertFalse(self.manager.intake(old)["queued"])
+        self.manager.dependency("dep-old", "done", self.issue["updated_at"])
+        current = self.full(relations=[{
+            "type": "blocks", "direction": "inbound", "relationship": "blockedBy",
+            "relatedIssue": {"id": "dep-new", "identifier": "TEST-3"}}])
+        current["issue"]["updatedAt"] = "2026-10-26T00:00:00.000Z"
+        other = copy.deepcopy(self.full())
+        other["issue"].update(id="issue-2", identifier="TEST-2")
+
+        class Source:
+            def project_issues(self, *args):
+                return [{"id": "issue-1", "identifier": "TEST-1"},
+                        {"id": "issue-2", "identifier": "TEST-2"}]
+
+            def issue(self, identifier, *args):
+                if identifier == "TEST-3":
+                    raise ProviderError("dependency read failed")
+                return current if identifier == "TEST-1" else other
+
+        result = Intake(self.manager, Source(), "workspace").reconcile()
+        self.assertTrue(result[0]["retry"])
+        self.assertTrue(result[1]["queued"])
+        with self.manager.store.transaction() as db:
+            self.assertEqual([row[0] for row in db.execute("SELECT issue FROM tasks")], ["issue-2"])
+            snapshot = json.loads(db.execute("SELECT data FROM snapshots WHERE issue='issue-1'").fetchone()[0])
+        self.assertEqual(snapshot["dependencies"], ["dep-old"])
 
     def test_orca_failures_are_provider_errors(self):
         with self.assertRaises(ProviderError): Orca("contract-master-missing-orca-binary").call("status")

@@ -6,6 +6,8 @@ import unittest
 from pathlib import Path
 
 from contract_master.contracts import ROOT
+from contract_master.store import Store
+from contract_master.turns import TurnLease
 
 
 class CliTests(unittest.TestCase):
@@ -13,8 +15,12 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "registry.json"
             path.write_text(json.dumps(registry))
+            database = Path(temp) / "state.sqlite3"
+            if args[0] == "flush":
+                lease = TurnLease(Store(database)).start()["lease"]
+                args = (*args, "--lease", lease)
             return subprocess.run([sys.executable, "-m", "contract_master", "--registry", str(path),
-                                   "--database", str(Path(temp) / "state.sqlite3"), *args],
+                                   "--database", str(database), *args],
                                   cwd=str(ROOT), capture_output=True, text=True, timeout=60)
 
     def test_failed_git_call_returns_json_error(self):

@@ -1,10 +1,20 @@
 """Ordered, single-flight updates. Ambiguous delivery never causes a blind resend."""
 import json
+import uuid
+from .contracts import ContractError
 from .store import Store
 
 
 class BeforeSendError(ConnectionError):
     """Transport guarantees the remote write was never attempted."""
+
+
+class SendNotAttempted(ContractError):
+    """A trusted coordinator receipt; a current turn must authorize queue recovery."""
+
+    def __init__(self, entry, reason):
+        self.recovery = {key: entry[key] for key in ("key", "sequence", "send_id")}
+        super().__init__("Outbox send was not attempted; preserve recovery receipt for a current turn: " + reason)
 
 
 def error_receipt(exc):
@@ -23,20 +33,37 @@ class Outbox:
                 return "empty"
             entry = dict(row)
             if entry["status"] == "pending":
-                db.execute("UPDATE outbox SET status='sending' WHERE sequence=?", (entry["sequence"],))
+                entry["send_id"] = uuid.uuid4().hex
+                db.execute("UPDATE outbox SET status='sending',receipt=? WHERE sequence=?",
+                           (json.dumps({"send_id": entry["send_id"]}), entry["sequence"]))
         if entry["status"] != "pending":
             receipt = transport.lookup(entry)
             if receipt is None:
                 return "uncertain"  # blocks later writes; preserve identity and operator recovery
         else:
+            send_started = False
             try:
-                receipt = transport.send(entry)
-            except BeforeSendError as exc:
+                # Serialize send authorization with turn takeover, after persisting 'sending'.
                 with self.store.transaction() as db:
-                    db.execute("UPDATE outbox SET status='pending',receipt=? WHERE sequence=?",
-                               (error_receipt(exc), entry["sequence"]))
+                    def authorize():
+                        if self.store.authorize is not None:
+                            try:
+                                self.store.authorize(db)
+                            except ContractError as rejected:
+                                raise BeforeSendError("Turn lease lost before provider mutation") from rejected
+                    send_started = True
+                    receipt = transport.send(entry, authorize=authorize)
+            except BeforeSendError as exc:
+                try:
+                    with self.store.transaction() as db:
+                        db.execute("UPDATE outbox SET status='pending',receipt=? WHERE sequence=?",
+                                   (error_receipt(exc), entry["sequence"]))
+                except ContractError as rejected:
+                    raise SendNotAttempted(entry, str(rejected)) from None
                 return "offline"
             except Exception as exc:
+                if not send_started:
+                    raise SendNotAttempted(entry, str(exc)) from None
                 with self.store.transaction() as db:
                     db.execute("UPDATE outbox SET receipt=? WHERE sequence=? AND status!='delivered'",
                                (error_receipt(exc), entry["sequence"]))
@@ -45,6 +72,25 @@ class Outbox:
             db.execute("UPDATE outbox SET status='delivered',receipt=? WHERE sequence=?",
                        (json.dumps(receipt), entry["sequence"]))
         return "delivered"
+
+    def recover_not_sent(self, proof):
+        """Use only a SendNotAttempted receipt from the trusted coordinator, never a timeout claim."""
+        if (not isinstance(proof, dict) or set(proof) != {"key", "sequence", "send_id"}
+                or type(proof["sequence"]) is not int
+                or not all(isinstance(proof[key], str) and proof[key] for key in ("key", "send_id"))):
+            raise ContractError("Invalid not-sent recovery receipt")
+        with self.store.transaction() as db:
+            row = db.execute("SELECT * FROM outbox WHERE sequence=? AND key=?",
+                             (proof["sequence"], proof["key"])).fetchone()
+            saved = json.loads(row["receipt"] or "null") if row else None
+            recovered = {"not_sent": proof["send_id"]}
+            if row and row["status"] == "pending" and saved == recovered:
+                return "pending"
+            if not row or row["status"] != "sending" or saved != {"send_id": proof["send_id"]}:
+                raise ContractError("Not-sent receipt does not match the current send; preserve readback recovery")
+            db.execute("UPDATE outbox SET status='pending',receipt=? WHERE sequence=?",
+                       (json.dumps(recovered), proof["sequence"]))
+        return "pending"
 
     def flush_all(self, transport):
         delivered = 0
