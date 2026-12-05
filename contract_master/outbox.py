@@ -46,6 +46,14 @@ class Outbox:
                        (json.dumps(receipt), entry["sequence"]))
         return "delivered"
 
+    def flush_all(self, transport):
+        delivered = 0
+        while True:
+            outcome = self.flush_one(transport)
+            if outcome != "delivered":
+                return {"delivered": delivered, "status": outcome}
+            delivered += 1
+
     def enqueue(self, key, issue, payload):
         with self.store.transaction() as db:
             Store.enqueue(db, key, issue, payload)

@@ -11,7 +11,8 @@
 - Codex reviews and merges; Claude checks merged result before Done; humans handle escalations.
 
 Coordination was **enabled** at gate 7: one Orca scheduled automation runs the
-coordinator turn (currently disabled; see [HANDOFF](HANDOFF.md)). Gate 8 **passed**
+coordinator turn (schedule `c0e63d16-c147-40b2-bb1b-5698891f2ff0` on `ntnsg-rh3`;
+see [HANDOFF](HANDOFF.md) and `config/orca-automation.json`). Gate 8 **passed**
 on 2026-10-30 (D3S-114 and D3S-115 Done). A separate
 user-authorized [DeepSeek/OpenCode capability probe](runner-verification.md) passed
 with its worker released. That probe used existing client authentication and did
@@ -162,7 +163,7 @@ eligible work.
 ## Abort and recovery
 
 Disable the single Orca automation to pause new intake
-(`automations edit dc0657b8-923e-4d65-a57f-0a1d8b8ab4a9 --disabled`). Do not delete the manager
+(`automations edit c0e63d16-c147-40b2-bb1b-5698891f2ff0 --disabled`). Do not delete the manager
 state, task workspace or context bundle. Preserve unknown worker authority and
 inspect through Orca; never launch a replacement on timeout alone. Keep Linear
 handoffs queued locally through outages. Resume with existing identity after the

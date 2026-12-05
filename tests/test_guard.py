@@ -118,8 +118,46 @@ class GuardTests(unittest.TestCase):
                         "/usr/bin/orca linear status set T-1 --to Done", "cd x && orca linear relation add a b"):
             self.assertIsNotNone(self.blocked(bash(command)), command)
         for command in ("orca linear issue T-1", "orca linear list-issues", "orca linear team labels",
-                        "orca linear", "echo orca linear save-issue", "python3 -m contract_master flush-one"):
+                        "orca linear", "orca linear --help", "echo orca linear save-issue",
+                        "python3 -m contract_master flush-one", "python3 -m contract_master flush"):
             self.assertIsNone(self.blocked(bash(command)), command)
+
+    def test_wrapped_and_env_orca_linear_writes_are_blocked(self):
+        blocked = (
+            '"$ORCA_CLI_COMMAND" linear status set TEST-1 --to Done',
+            '${ORCA_CLI_COMMAND:-orca-ide} linear save-issue --title x',
+            "$ORCA linear label remove TEST-1 needs-approval",
+            "env orca-ide linear label remove TEST-1 needs-approval",
+            "env -u FOO BAR=1 /usr/local/bin/orca-ide linear save-comment --body x",
+            "timeout 30 orca-ide linear save-issue --title x",
+            "timeout -s KILL 30s orca-ide linear relation add a b",
+            "nohup orca-ide linear status set TEST-1 --to Done",
+            "nice -n 5 orca-ide linear comment add TEST-1 --body x",
+            "orca-ide linear --json save-issue --title x",
+            "env orca-ide --json linear --workspace ws status set TEST-1 --to Done",
+            "timeout 30 git commit -m x",
+            "env gh pr merge 5 --squash",
+        )
+        for command in blocked:
+            self.assertIsNotNone(self.blocked(bash(command)), command)
+        allowed = (
+            '"$ORCA_CLI_COMMAND" linear issue TEST-1',
+            "env orca-ide linear list-issues --project p",
+            "timeout 30 orca-ide linear team labels",
+            "orca-ide linear --json issue TEST-1",
+            "env python3 -m contract_master flush-one",
+            "env python3 -m contract_master flush",
+        )
+        for command in allowed:
+            self.assertIsNone(self.blocked(bash(command)), command)
+        live = self.lease_database()
+        env = dict(os.environ, **{guard.DATABASE_ENV: str(live)})
+        for command, expected in (('"$ORCA_CLI_COMMAND" linear status set TEST-1 --to Done', 2),
+                                  ("env orca-ide linear label remove TEST-1 needs-approval", 2),
+                                  ('"$ORCA_CLI_COMMAND" linear issue TEST-1', 0)):
+            result = subprocess.run([sys.executable, "-m", "contract_master.guard"], cwd=ROOT,
+                                    capture_output=True, text=True, input=json.dumps(bash(command)), env=env)
+            self.assertEqual(result.returncode, expected, command + ": " + result.stderr)
 
     def test_other_tools_pass(self):
         self.assertIsNone(self.blocked({"tool_name": "Read", "tool_input": {"file_path": "/etc/hosts"}}))

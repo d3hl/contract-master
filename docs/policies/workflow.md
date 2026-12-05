@@ -10,7 +10,7 @@
 | Claude | Writing Linear issues in a chat session (held by `needs-approval`), code investigation, brainstorming, design, planning, completion decision |
 | DeepSeek | Scoped implementation, tests, requested corrections |
 | Codex | Independent verification, PR review and merge |
-| Human | Escalations only: unresolved verification, provider errors, scope disputes; may veto a PR by requesting changes |
+| Human | Approves Claude-written Linear issues by removing `needs-approval`; handles escalations only (unresolved verification, provider errors, scope disputes); may veto a PR by requesting changes |
 | Target repository | Product implementation, tests, architecture, product docs and API contracts |
 
 The manager records eligibility and state; it has no timer, background poller,
@@ -36,14 +36,20 @@ remain unqueued; Orca/Claude should propose clarifications, never invent them.
 Existing project labels/states are preserved. Human-written issues need no approval
 label. An issue carrying `needs-approval` is held: no task, no missing-information
 comment, outcome "Awaiting approval"; adding it back pulls a queued task back for
-replanning. See [Claude-written issues](#claude-written-issues). Tracking parents,
-closed issues and unmet dependencies stay unqueued. Unknown dependency shapes and
-partial provider reads fail closed.
+replanning. See [Claude-written issues](#claude-written-issues). Tracking parents
+(issues with children) and manual/ops issues (`manual` label, or `type:ops` without a
+`contract-master` block) also stay unqueued without a `TRIAGE:` comment. Closed issues
+and unmet dependencies stay unqueued. Unknown dependency shapes and partial provider
+reads fail closed. Use `python3 -m contract_master validate-issue <IDENTIFIER>` to
+check an issue's block, `repo:` label, scope, and checks read-only before removing
+`needs-approval`.
 
 ### Claude-written issues
 
 Requests start in a chat with Claude, not in a hand-written issue. In that chat
-session (never during a coordinator turn, where the guard refuses Linear writes)
+session (never while a coordinator turn holds the turn lease—the shared guard blocks
+Linear writes in every Claude session in this checkout during an active lease,
+including a person's chat session on the coordinator host)
 Claude may create and edit Linear issues directly with the Linear tools: readable
 description, the machine block, repository label, parent/child structure and
 blocking relations. Claude first checks for an existing matching issue, writes each

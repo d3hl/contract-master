@@ -24,6 +24,11 @@ class CliTests(unittest.TestCase):
         self.assertFalse(json.loads(run.stderr)["ok"])
         self.assertNotIn("Traceback", run.stderr)
 
+    def test_flush_on_empty_outbox_returns_empty_summary(self):
+        run = self.run_cli({"linear_workspace": "ws", "repositories": {}}, "flush")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(json.loads(run.stdout)["result"], {"delivered": 0, "status": "empty"})
+
 
 if __name__ == "__main__":
     unittest.main()

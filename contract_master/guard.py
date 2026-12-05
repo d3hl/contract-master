@@ -13,6 +13,7 @@ through the manager outbox, so Linear write tools and `orca linear` write comman
 """
 import json
 import os
+import re
 import shlex
 import sqlite3
 import sys
@@ -30,7 +31,18 @@ SEPARATORS = {"&&", "||", ";", "|", "&", "|&", "(", ")"}
 GIT_OPTIONS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 LINEAR_MCP_MATCHER = "mcp__.*[Ll][Ii][Nn][Ee][Aa][Rr].*"
 LINEAR_READ_TOOLS = ("get_", "list_", "search_", "extract_")
-LINEAR_READ_COMMANDS = {"issue", "list-issues", "list", "search", "team", "project"}
+LINEAR_READ_COMMANDS = {"issue", "list-issues", "list", "search", "team", "project", "--help", "-h"}
+LINEAR_VALUE_OPTIONS = {"--workspace", "--environment", "--pairing-code"}
+ORCA_ENV_RE = re.compile(r"^\$\{?ORCA(?:_CLI_COMMAND)?(?::-[^}]*)?\}?$")
+WRAPPER_VALUE_OPTIONS = {
+    "env": {"-u", "--unset", "-C", "--chdir", "--argv0"},
+    "timeout": {"-k", "--kill-after", "-s", "--signal"},
+    "nice": {"-n", "--adjustment"},
+    "ionice": {"-c", "--class", "-n", "--classdata", "-p", "--pid", "-P", "--pgid", "-u", "--uid"},
+    "stdbuf": {"-i", "--input", "-o", "--output", "-e", "--error"},
+    "exec": {"-a"},
+}
+WRAPPERS = set(WRAPPER_VALUE_OPTIONS) | {"command", "nohup", "setsid"}
 LINEAR_WRITE = "Blocked a Linear write: coordinator turns write Linear only through the manager outbox (flush-one)."
 HANDOFF = ("Coordinator turns hand implementation and testing to DeepSeek through Orca and "
            "verification and merge to Codex; Claude does not do them itself.")
@@ -150,16 +162,19 @@ def _check_command(command, root):
 
 
 def _check_words(words, root):
+    words = _unwrap(words)
+    if not words:
+        return None
     program = _program(words)
     if program == "git" and _git_subcommand(words) in ("commit", "push"):
         return "Blocked git " + _git_subcommand(words) + ". " + HANDOFF
     if program == "gh" and _after(words, "gh")[:2] == ["pr", "merge"]:
         return "Blocked gh pr merge: only Codex merges, through codex-merge or review-merge."
-    if program and program.startswith("orca"):
-        rest = _after(words, program)
+    if _is_orca(words[0]):
+        rest = words[1:]
         # Global options may precede the group, so find it; an unknown word after it fails closed.
         if "linear" in rest:
-            after = rest[rest.index("linear") + 1:]
+            after = _skip_linear_options(rest[rest.index("linear") + 1:])
             if after and after[0] not in LINEAR_READ_COMMANDS:
                 return LINEAR_WRITE
     for name in ("--agent", "--provider"):
@@ -169,6 +184,70 @@ def _check_words(words, root):
     if _is_worker_start(words):
         return _check_worker_start(words, root)
     return None
+
+
+def _is_env_assignment(word):
+    return "=" in word and not word.startswith(("-", "/", ".")) and word.split("=", 1)[0].isidentifier()
+
+
+def _is_orca(word):
+    return bool(word) and (Path(word).name.startswith("orca") or bool(ORCA_ENV_RE.fullmatch(word)))
+
+
+def _skip_linear_options(words):
+    index = 0
+    while index < len(words):
+        word = words[index]
+        if word in LINEAR_VALUE_OPTIONS:
+            index += 2
+        elif word in ("--help", "-h"):
+            return words[index:]
+        elif word.startswith("-"):
+            index += 1
+        else:
+            return words[index:]
+    return []
+
+
+def _unwrap(words):
+    rest = list(words)
+    while rest:
+        while rest and _is_env_assignment(rest[0]):
+            rest.pop(0)
+        if not rest:
+            return []
+        name = Path(rest[0]).name
+        if name not in WRAPPERS:
+            return rest
+        rest = _strip_wrapper(name, rest[1:])
+    return []
+
+
+def _strip_wrapper(name, args):
+    value_opts = WRAPPER_VALUE_OPTIONS.get(name, set())
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if name == "command" and arg in ("-v", "-V"):
+            return []
+        if arg == "--":
+            index += 1
+            break
+        if name == "env" and _is_env_assignment(arg):
+            index += 1
+            continue
+        if name == "env" and arg in ("-S", "--split-string") and index + 1 < len(args):
+            return shlex.split(args[index + 1]) + args[index + 2:]
+        if arg in value_opts:
+            index += 2
+            continue
+        if arg.startswith("-"):
+            index += 1
+            continue
+        if name == "timeout":
+            index += 1  # skip timeout duration positional argument
+        break
+    return args[index:]
 
 
 def _is_worker_start(words):
