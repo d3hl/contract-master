@@ -64,9 +64,13 @@ class Outbox:
             except Exception as exc:
                 if not send_started:
                     raise SendNotAttempted(entry, str(exc)) from None
-                with self.store.transaction() as db:
-                    db.execute("UPDATE outbox SET receipt=? WHERE sequence=? AND status!='delivered'",
-                               (error_receipt(exc), entry["sequence"]))
+                try:
+                    with self.store.transaction() as db:
+                        db.execute("UPDATE outbox SET receipt=? WHERE sequence=? AND status!='delivered'",
+                                   (error_receipt(exc), entry["sequence"]))
+                except ContractError:
+                    # Preserve provider writeId/nextSteps in the CLI error; the reservation stays uncertain.
+                    raise exc from None
                 return "uncertain"
         with self.store.transaction() as db:
             db.execute("UPDATE outbox SET status='delivered',receipt=? WHERE sequence=?",

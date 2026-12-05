@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from contract_master.__main__ import parser, run
 from contract_master.adapters import LinearTransport
-from contract_master.contracts import ContractError
+from contract_master.contracts import ContractError, ProviderError
 from contract_master.manager import Manager
 from contract_master.outbox import Outbox
 from contract_master.store import Store
@@ -146,6 +146,8 @@ class CoordinatorFencingTests(WorkflowFixture):
         self.start()
         report = self.handoff()
         self.manager.handoff(self.task_id, self.token, report)
+        saved = self.database.parent / "handoffs" / (self.task_id + ".json")
+        saved.unlink()  # The second export must publish, rather than leave the first export in place.
         original = type(self.root).replace
         competing = Store(self.database).connect()
         self.addCleanup(competing.close)
@@ -162,8 +164,37 @@ class CoordinatorFencingTests(WorkflowFixture):
 
         with patch.object(type(self.root), "replace", publish):
             self.manager.export_handoffs()
-        saved = self.database.parent / "handoffs" / (self.task_id + ".json")
         self.assertEqual(json.loads(saved.read_text()), report)
+
+    def test_lost_lease_preserves_ambiguous_provider_error_without_retry(self):
+        now = [1000.0]
+        with Store(self.database).transaction() as db:
+            db.execute("UPDATE turn_lease SET expires=1060")
+        lease = TurnLease(self.manager.store, lambda: now[0])
+        self.manager.store.authorize = lambda db: lease.require(db, self.lease)
+        error = ProviderError("linear_write_unconfirmed writeId=write-123 nextSteps=readback")
+
+        class Ambiguous(FakeLinear):
+            def send(self, entry, authorize=None):
+                authorize()
+                self.calls += 1
+                now[0] += 61
+                raise error
+
+        outbox = Outbox(self.manager.store)
+        outbox.enqueue("one", "TEST-1", {"kind": "comment", "body": "handoff"})
+        transport = Ambiguous()
+        with self.assertRaises(ProviderError) as rejected:
+            outbox.flush_one(transport)
+        self.assertIs(rejected.exception, error)
+        self.assertFalse(hasattr(rejected.exception, "recovery"))
+        with Store(self.database).transaction() as db:
+            row = db.execute("SELECT status,receipt FROM outbox").fetchone()
+        self.assertEqual(row["status"], "sending")
+        self.assertEqual(set(json.loads(row["receipt"])), {"send_id"})
+        current = Manager(self.database, self.registry, lease=self.takeover())
+        self.assertEqual(Outbox(current.store).flush_one(transport), "uncertain")
+        self.assertEqual(transport.calls, 1)
 
     def test_stale_turn_cannot_publish_handoff_files(self):
         self.start()
