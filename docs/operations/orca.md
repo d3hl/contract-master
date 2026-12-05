@@ -62,7 +62,9 @@ therefore holds the manager's **turn lease** (`turn-start`, `turn-renew`,
 `turn-end`; table `turn_lease` in the manager database), and the precheck ends with
 `python3 -m contract_master turn-check`, which exits non-zero while a lease is live.
 A second turn's `turn-start` is refused. A lease left by a crashed turn expires after
-60 minutes unless renewed; a turn that finds its lease lost stops without writes.
+60 minutes unless renewed; a turn that finds its lease lost stops manager/provider
+writes. It may only preserve an already-returned not-sent receipt in the temporary
+spool described below before stopping; it cannot record a manager HANDOFF.
 
 Scheduled runs inherit no 1Password session. `open-pr` and `codex-merge` read the
 service account token from the owner-only file `~/.config/op/contract-master-sa-token`
@@ -279,13 +281,22 @@ delivery proof is possible, keep uncertain and escalate; an operator must resolv
 that specific row based on the provider receipt, not reset the whole queue.
 
 A lease rejection after an outbox reservation but before any send returns a
-structured `recovery` receipt in the CLI error. Preserve that receipt in the turn's
-handoff. A current turn may save the exact receipt to a file and run
+structured `recovery` receipt in the CLI error. Save the unchanged recovery object
+on the Linux coordinator host as
+`/tmp/contract-master-outbox-recovery-<uid>/<send_id>.json` in a coordinator-owned
+0700 directory, with file mode 0600. The coordinator guard allows temporary files;
+this artifact grants no manager authority. Keep the original error in the recorded
+Orca turn output, and include its spool path in HANDOFF only while still leased.
+Every new turn reads this spool after acquiring its lease and before flushing.
+A current turn may use the exact receipt file and run
 `recover-not-sent <file> --lease <lease>`, then flush normally. Only the trusted
 coordinator's `SendNotAttempted` exception supplies this proof; never construct it
 from a timeout, an outbox row or a worker claim. Recovery matches the exact send
 reservation, so an old receipt cannot reset a later attempt. Ambiguous sends still
 require provider readback and are never reset by this command.
+Archive the spool receipt only after confirmed recovery. If reboot cleared the
+spool, recover only the exact receipt from the prior Orca turn's recorded CLI error;
+if that evidence is unavailable, keep the uncertain row and escalate.
 
 HANDOFF is stored in SQLite before export and enqueue. `export-handoffs` recreates
 `.state/handoffs/*.json` after an interrupted export. The outbox survives process
