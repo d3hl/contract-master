@@ -146,7 +146,8 @@ class GovernanceFixture(unittest.TestCase):
         return app
 
     def merge(self, app, base=B):
-        return self.gov.merge(self.lease, KEY, app, FakeReader(app), base)
+        return self.gov.merge(self.lease, KEY, app, FakeReader(app),
+                              lambda: app.pulls[1]["base"].get("sha", base))
 
 
 class IntakeTests(GovernanceFixture):
@@ -616,6 +617,26 @@ class VerifyAndMergeTests(GovernanceFixture):
         self.assertEqual(app.writes, [])
         self.assertIsNone(self.gov.get(KEY)["verification"])
 
+    def test_base_advancing_after_initial_read_prevents_merge(self):
+        self.verified()
+        app = self.app()
+        app.pulls[1]["base"]["sha"] = B
+        original = app.approve
+
+        def approve(number, commit, body):
+            original(number, commit, body)
+            app.pulls[number]["base"]["sha"] = C
+
+        app.approve = approve
+        with self.assertRaises(ContractError):
+            self.merge(app)
+        self.assertEqual(len([write for write in app.writes if write[0] == "approve"]), 1)
+        self.assertEqual([write for write in app.writes if write[0] == "merge"], [])
+        record = self.gov.get(KEY)
+        self.assertEqual(record["phase"], "verifying")
+        self.assertIsNone(record["verification"])
+        self.assertEqual(record["merge_steps"], {})
+
     def test_crash_points_rerun_without_duplicate_writes(self):
         for point in ("create_check", "approve", "merge"):
             with self.subTest(point=point):
@@ -646,7 +667,7 @@ class VerifyAndMergeTests(GovernanceFixture):
 
         reader = FlakyReader()
         with self.assertRaises(ProviderError):
-            self.gov.merge(self.lease, KEY, app, reader, B)
+            self.gov.merge(self.lease, KEY, app, reader, lambda: B)
         self.assertEqual(self.gov.get(KEY)["phase"], "awaiting_merge")
         self.assertEqual(len([write for write in app.writes if write[0] == "check"]), 1)
         self.assertEqual(len([write for write in app.writes if write[0] == "approve"]), 1)
@@ -654,7 +675,7 @@ class VerifyAndMergeTests(GovernanceFixture):
         unchanged = self.intake(pull=pull(state="closed", merged=True,
                                          merged_at="2026-11-01T00:00:00Z"))
         self.assertEqual(unchanged["phase"], "awaiting_merge")
-        merged = self.gov.merge(self.lease, KEY, app, reader, C)
+        merged = self.gov.merge(self.lease, KEY, app, reader, lambda: C)
         self.assertEqual(merged["phase"], "merged")
         self.assertIsNotNone(merged["merge_receipt"])
         self.assertEqual(len([write for write in app.writes if write[0] == "check"]), 1)
@@ -673,11 +694,11 @@ class VerifyAndMergeTests(GovernanceFixture):
         app = ClockJumpApp(login="codex-bot[bot]", app_id=7)
         app.pulls[1] = copy.deepcopy(self.pull)
         with self.assertRaises(ContractError):
-            self.gov.merge(self.lease, KEY, app, FakeReader(app), B)
+            self.gov.merge(self.lease, KEY, app, FakeReader(app), lambda: B)
         self.assertEqual(self.gov.get(KEY)["phase"], "awaiting_merge")
         self.assertEqual(len([write for write in app.writes if write[0] == "merge"]), 1)
         TurnLease(self.store, self.clock).renew(self.lease, 60)
-        merged = self.gov.merge(self.lease, KEY, app, FakeReader(app), C)
+        merged = self.gov.merge(self.lease, KEY, app, FakeReader(app), lambda: C)
         self.assertEqual(merged["phase"], "merged")
         self.assertEqual(len([write for write in app.writes if write[0] == "check"]), 1)
         self.assertEqual(len([write for write in app.writes if write[0] == "approve"]), 1)

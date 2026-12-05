@@ -255,9 +255,11 @@ def review_merge(store, registry, args):
     governance.policy(registry, record["repo"])
     reader = governance.GitHubReader()
     name = github_app.repo_name(repo["url"])
-    current = reader.base_tip(name, github_app.base_branch(repo))
+    def read_base_tip():
+        return reader.base_tip(name, github_app.base_branch(repo))
+
     return engine.merge(args.lease, args.key, github_app.RepoApp(repo, "merge"),
-                        github.GitHub(), current)
+                        github.GitHub(), read_base_tip)
 
 
 def review_commands(store, registry, args):
