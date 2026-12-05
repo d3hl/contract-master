@@ -74,4 +74,6 @@
 sync:
     remote: "git+https://github.com/d3hl/contract-master"
 export:
-    auto: true
+    # Off: bead writes no longer rewrite issues.jsonl between commits, which left the
+    # coordinator checkout dirty. The pre-commit hook still exports with each commit.
+    auto: false
