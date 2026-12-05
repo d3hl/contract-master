@@ -5,6 +5,7 @@ import json
 import subprocess
 import time
 import urllib.parse
+from contextlib import contextmanager
 
 from . import github, github_app
 from .contracts import ContractError, ProviderError, digest, safe_path, validate, within
@@ -277,6 +278,8 @@ class Governance:
             if not record:
                 raise ContractError("Unknown governance record")
             # "changes_requested" stays open so a second verdict can reach the two-attempt cap.
+            if record["phase"] in ("awaiting_merge", "changes_requested") and record.get("verification") == result:
+                return record
             if record["phase"] not in ("verifying", "changes_requested"):
                 raise ContractError("Governance record is not being verified")
             if result["key"] != key:
@@ -327,6 +330,26 @@ class Governance:
             record.setdefault("merge_steps", {})["intent"] = step + ":" + head
             self._save(db, record)
 
+    @contextmanager
+    def _provider_write(self, lease, key, head, app, number, branch, read_base_tip, base_sha):
+        pull = app.pull(number)
+        if ((pull.get("head") or {}).get("sha") != head
+                or (pull.get("base") or {}).get("ref") != branch):
+            self._reset(lease, key, head)
+            raise ContractError("PR head or target branch moved; scan and verify again")
+        if github.human_veto(github.latest_reviews(app.reviews(number))):
+            self._mutate(lease, key, head, {"phase": "escalated", "reason": "A human requested changes"})
+            raise ContractError("A human requested changes; escalate instead of merging")
+        if read_base_tip() != base_sha:
+            self._reset(lease, key, head)
+            raise ContractError("PR base moved; verify again")
+        with self.store.transaction() as db:
+            self._require(db, lease)
+            record = self._load(db, key)
+            if not record or record["head_sha"] != head or record["phase"] != "awaiting_merge":
+                raise ContractError("Governance authorization changed before provider write")
+            yield
+
     def _mutate(self, lease, key, head, updates):
         with self.store.transaction() as db:
             self._require(db, lease)
@@ -351,7 +374,7 @@ class Governance:
             self._save(db, record)
             return record
 
-    def merge(self, lease, key, app, reader, current_base_sha):
+    def merge(self, lease, key, app, reader, read_base_tip):
         """Check, approve and merge the exact verified head as the registered Codex App."""
         with self.store.transaction() as db:
             self._require(db, lease)
@@ -381,7 +404,10 @@ class Governance:
         if pull_head != head:
             self._reset(lease, key, head)
             raise ContractError("PR head moved; verify again")
-        if current_base_sha != base_sha:
+        if (pull.get("base") or {}).get("ref") != github_app.base_branch(repo):
+            self._reset(lease, key, head)
+            raise ContractError("PR target branch moved; scan and verify again")
+        if read_base_tip() != base_sha:
             self._reset(lease, key, head)
             raise ContractError("PR base moved; verify again")
         if (pull["user"]["login"], pull["user"]["type"]) == (identity["login"], identity["type"]):
@@ -395,15 +421,21 @@ class Governance:
                    and run["conclusion"] == "success" for run in runs):
             self._intent(lease, key, head, "check")
             summary = "Codex verified " + head + " for " + key + ". " + verification["diff_evidence"]
-            app.create_check(head, summary)
+            with self._provider_write(lease, key, head, app, number, github_app.base_branch(repo),
+                                      read_base_tip, base_sha):
+                app.create_check(head, summary)
         self._step(lease, key, head, "check", head)
         if not github.approved_by(latest, identity, head):
             self._intent(lease, key, head, "approve")
-            app.approve(number, head, "Codex verification passed for " + head)
+            with self._provider_write(lease, key, head, app, number, github_app.base_branch(repo),
+                                      read_base_tip, base_sha):
+                app.approve(number, head, "Codex verification passed for " + head)
         self._step(lease, key, head, "approved", head)
         self._intent(lease, key, head, "merge")
         try:
-            app.merge(number, head)
+            with self._provider_write(lease, key, head, app, number, github_app.base_branch(repo),
+                                      read_base_tip, base_sha):
+                app.merge(number, head)
         except github_app.GitHubWriteError as exc:
             if exc.status == 409:
                 latest_pull = app.pull(number)

@@ -8,6 +8,7 @@ from .phases import SETTLED
 
 class Store:
     def __init__(self, path):
+        self.authorize = None
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with self.connect() as db:
@@ -40,10 +41,14 @@ class Store:
         return connection
 
     @contextmanager
-    def transaction(self):
+    def transaction(self, write=True):
         db = self.connect()
         try:
-            db.execute("BEGIN IMMEDIATE")
+            if not write:
+                db.execute("PRAGMA query_only=ON")
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            if write and self.authorize is not None:
+                self.authorize(db)
             yield db
             db.commit()
         except BaseException:

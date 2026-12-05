@@ -146,7 +146,8 @@ class GovernanceFixture(unittest.TestCase):
         return app
 
     def merge(self, app, base=B):
-        return self.gov.merge(self.lease, KEY, app, FakeReader(app), base)
+        return self.gov.merge(self.lease, KEY, app, FakeReader(app),
+                              lambda: app.pulls[1]["base"].get("sha", base))
 
 
 class IntakeTests(GovernanceFixture):
@@ -573,9 +574,68 @@ class VerifyAndMergeTests(GovernanceFixture):
         record = self.verified("changes")
         self.assertEqual(record["phase"], "changes_requested")
         self.assertEqual(record["changes_verdicts"], 1)
-        record = self.gov.verify(self.lease, KEY, self.evidence(record, "changes"))
+        second = self.evidence(record, "changes")
+        second["corrections"] = ["Also correct the onboarding example"]
+        record = self.gov.verify(self.lease, KEY, second)
         self.assertEqual(record["phase"], "escalated")
         self.assertEqual(record["changes_verdicts"], 2)
+
+    def test_replayed_verification_does_not_consume_another_verdict(self):
+        for verdict in ("pass", "changes"):
+            with self.subTest(verdict=verdict):
+                self.setUp()
+                record = self.intake()
+                report = self.evidence(record, verdict)
+                accepted = self.gov.verify(self.lease, KEY, report)
+                replayed = self.gov.verify(self.lease, KEY, copy.deepcopy(report))
+                self.assertEqual(replayed, accepted)
+                self.assertEqual(self.gov.get(KEY), accepted)
+
+    def test_retargeted_pr_invalidates_verification_without_provider_writes(self):
+        self.verified()
+        app = self.app()
+        app.pulls[1]["base"]["ref"] = "release"
+        with self.assertRaises(ContractError):
+            self.merge(app)
+        self.assertEqual(app.writes, [])
+        record = self.gov.get(KEY)
+        self.assertEqual(record["phase"], "verifying")
+        self.assertIsNone(record["verification"])
+
+    def test_retarget_during_check_read_stops_before_provider_writes(self):
+        self.verified()
+        app = self.app()
+        original = app.check_runs
+
+        def retarget(commit):
+            app.pulls[1]["base"]["ref"] = "release"
+            return original(commit)
+
+        app.check_runs = retarget
+        with self.assertRaises(ContractError):
+            self.merge(app)
+        self.assertEqual(app.writes, [])
+        self.assertIsNone(self.gov.get(KEY)["verification"])
+
+    def test_base_advancing_after_initial_read_prevents_merge(self):
+        self.verified()
+        app = self.app()
+        app.pulls[1]["base"]["sha"] = B
+        original = app.approve
+
+        def approve(number, commit, body):
+            original(number, commit, body)
+            app.pulls[number]["base"]["sha"] = C
+
+        app.approve = approve
+        with self.assertRaises(ContractError):
+            self.merge(app)
+        self.assertEqual(len([write for write in app.writes if write[0] == "approve"]), 1)
+        self.assertEqual([write for write in app.writes if write[0] == "merge"], [])
+        record = self.gov.get(KEY)
+        self.assertEqual(record["phase"], "verifying")
+        self.assertIsNone(record["verification"])
+        self.assertEqual(record["merge_steps"], {})
 
     def test_crash_points_rerun_without_duplicate_writes(self):
         for point in ("create_check", "approve", "merge"):
@@ -607,7 +667,7 @@ class VerifyAndMergeTests(GovernanceFixture):
 
         reader = FlakyReader()
         with self.assertRaises(ProviderError):
-            self.gov.merge(self.lease, KEY, app, reader, B)
+            self.gov.merge(self.lease, KEY, app, reader, lambda: B)
         self.assertEqual(self.gov.get(KEY)["phase"], "awaiting_merge")
         self.assertEqual(len([write for write in app.writes if write[0] == "check"]), 1)
         self.assertEqual(len([write for write in app.writes if write[0] == "approve"]), 1)
@@ -615,7 +675,7 @@ class VerifyAndMergeTests(GovernanceFixture):
         unchanged = self.intake(pull=pull(state="closed", merged=True,
                                          merged_at="2026-11-01T00:00:00Z"))
         self.assertEqual(unchanged["phase"], "awaiting_merge")
-        merged = self.gov.merge(self.lease, KEY, app, reader, C)
+        merged = self.gov.merge(self.lease, KEY, app, reader, lambda: C)
         self.assertEqual(merged["phase"], "merged")
         self.assertIsNotNone(merged["merge_receipt"])
         self.assertEqual(len([write for write in app.writes if write[0] == "check"]), 1)
@@ -634,11 +694,11 @@ class VerifyAndMergeTests(GovernanceFixture):
         app = ClockJumpApp(login="codex-bot[bot]", app_id=7)
         app.pulls[1] = copy.deepcopy(self.pull)
         with self.assertRaises(ContractError):
-            self.gov.merge(self.lease, KEY, app, FakeReader(app), B)
+            self.gov.merge(self.lease, KEY, app, FakeReader(app), lambda: B)
         self.assertEqual(self.gov.get(KEY)["phase"], "awaiting_merge")
         self.assertEqual(len([write for write in app.writes if write[0] == "merge"]), 1)
         TurnLease(self.store, self.clock).renew(self.lease, 60)
-        merged = self.gov.merge(self.lease, KEY, app, FakeReader(app), C)
+        merged = self.gov.merge(self.lease, KEY, app, FakeReader(app), lambda: C)
         self.assertEqual(merged["phase"], "merged")
         self.assertEqual(len([write for write in app.writes if write[0] == "check"]), 1)
         self.assertEqual(len([write for write in app.writes if write[0] == "approve"]), 1)
@@ -726,19 +786,17 @@ class VerifyAndMergeTests(GovernanceFixture):
     def test_lease_takeover_between_approve_and_merge_prevents_merge(self):
         self.verified()
         store, clock = self.store, self.clock
+        original = self.gov._step
 
-        class TakeoverApp(FakeApp):
-            def __init__(self):
-                super().__init__(login="codex-bot[bot]", app_id=7)
-
-            def approve(self, number, commit, body):
-                super().approve(number, commit, body)
+        def takeover(lease, key, head, step, value):
+            original(lease, key, head, step, value)
+            if step == "approved":
                 with store.transaction() as db:
                     db.execute("INSERT OR REPLACE INTO turn_lease VALUES(1,?,?)",
                                ("other", clock.now + 3600))
 
-        app = TakeoverApp()
-        app.pulls[1] = copy.deepcopy(self.pull)
+        self.gov._step = takeover
+        app = self.app()
         with self.assertRaises(ContractError):
             self.merge(app)
         self.assertEqual(len([write for write in app.writes if write[0] == "approve"]), 1)

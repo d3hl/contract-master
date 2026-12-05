@@ -141,6 +141,62 @@ class CodexMergeTests(WorkflowFixture):
         self.assertIn("escalate", str(caught.exception))
         self.assertIn("405", self.manager.task(self.task_id)["merge_steps"]["stopped"])
 
+    def test_revision_during_provider_read_blocks_approval_and_merge(self):
+        self.ready()
+        original = self.app.check_runs
+
+        def changed(commit):
+            self.manager.invalidate_issue(self.issue["issue_id"], "Scope changed")
+            return original(commit)
+
+        self.app.check_runs = changed
+        with self.assertRaises(ContractError):
+            self.merge()
+        self.assertEqual(writes(self.app, "approve"), [])
+        self.assertEqual(writes(self.app, "merge"), [])
+
+    def test_late_head_move_returns_task_to_verification_on_the_observed_head(self):
+        self.ready()
+        original = self.app.check_runs
+
+        def changed(commit):
+            self.app.pulls[1]["head"]["sha"] = C
+            return original(commit)
+
+        self.app.check_runs = changed
+        with self.assertRaises(ContractError):
+            self.merge()
+        task = self.manager.task(self.task_id)
+        self.assertEqual((task["phase"], task["output_commit"]), ("verifying", C))
+        self.assertIsNone(task["verification"])
+        self.assertIsNone(task.get("merge_receipt"))
+        self.assertEqual(writes(self.app, "approve"), [])
+        self.assertEqual(writes(self.app, "merge"), [])
+
+    def test_retargeted_task_pr_blocks_provider_writes(self):
+        self.ready()
+        self.app.pulls[1]["base"]["ref"] = "release"
+        before = list(self.app.writes)
+        with self.assertRaises(ContractError):
+            self.merge()
+        self.assertEqual(self.app.writes, before)
+
+    def test_revision_after_approval_preserves_receipt_but_prevents_merge(self):
+        self.ready()
+        original = self.manager._merge_step
+
+        def changed(task_id, token, step, value):
+            original(task_id, token, step, value)
+            if step == "approved":
+                self.manager.invalidate_issue(self.issue["issue_id"], "Scope changed")
+
+        self.manager._merge_step = changed
+        with self.assertRaises(ContractError):
+            self.merge()
+        self.assertEqual(writes(self.app, "approve"), [("approve", 1, B)])
+        self.assertEqual(writes(self.app, "merge"), [])
+        self.assertEqual(self.manager.task(self.task_id)["merge_steps"]["approved"], B)
+
 
 class CommandTests(WorkflowFixture):
     def args(self, command, live=False):

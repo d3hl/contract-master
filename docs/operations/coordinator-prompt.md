@@ -14,10 +14,29 @@ Hold the turn lease for the whole turn, whether Orca scheduled it or a person st
 it. First run `python3 -m contract_master turn-start` and keep the returned lease ID.
 If it is refused, another turn is active: stop and report without any other action.
 Run `turn-renew <lease>` before every wait or long step and at least every 30
-minutes; if renewal reports the lease lost, stop at once with no further writes. Run
-`turn-end <lease>` as the last action, after the HANDOFF is recorded.
+minutes. If the lease is lost, stop all manager/provider writes: do not call
+`handoff` or `turn-end`. The sole remaining action is to preserve an already-returned
+not-sent receipt in the temporary spool below, then stop. While the lease is valid,
+record HANDOFF and run `turn-end <lease>` as the last action.
+Pass `--lease <lease>` to every task/outbox mutation, including `reconcile`, `claim`,
+report submissions, `prepare-dispatch`, `open-pr`, `codex-merge`, `handoff`, `flush`
+and `flush-one`. A task ownership token alone is insufficient. Read-only inspection
+remains available without a lease. Do not recover a lost lease by reusing a task token.
+`export-handoffs` also requires `--lease <lease>` because it publishes files.
+If an outbox send returns a structured not-sent recovery receipt, save its unchanged
+`recovery` object as `/tmp/contract-master-outbox-recovery-<uid>/<send_id>.json` on
+this Linux coordinator host. Use a directory owned by the coordinator user with
+mode 0700 and a file with mode 0600. This temporary artifact is allowed after lease
+loss; it grants no manager write authority. Keep the original CLI error in the
+recorded Orca turn output. Include the spool path in HANDOFF only while still leased.
 
 Read registry, doctor report, latest Linear HANDOFF and local unsynced handoffs.
+After acquiring a valid lease and before flushing, read the same user's temporary
+receipt spool. A current turn may pass an exact coordinator-generated receipt to
+`recover-not-sent`; archive it only after recovery is confirmed. If the spool was
+lost on reboot, use only the unchanged receipt from the prior Orca turn's recorded
+CLI error. If neither source is available, preserve uncertainty and escalate.
+Never infer a not-sent outcome from a timeout, an outbox row or a worker claim.
 Recover the manager database and recorded Orca Run/Task/Dispatch/request identities
 first. Never start a second writer because of missing liveness evidence.
 
