@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "63757b08-d7df-4e06-a6de-3d63f5551521",
+  "receiptId": "15693205-2fc4-4710-a37a-c858ce491f26",
   "status": "current",
   "command": "deliver",
-  "type": "workflow",
-  "input": "/home/d3/orca/workspaces/contract-master/.archify/workflow-agent-tool-loop-20261127/candidate.json",
-  "output": "/home/d3/orca/workspaces/contract-master/docs/architecture/agent-team-archify.html",
+  "type": "architecture",
+  "input": "/tmp/arch-work/candidate.json",
+  "output": "/tmp/arch-work/docs/architecture/agent-team-archify.html",
   "specification": {
-    "sha256": "e92e2d346c1992273cab725ace39ea8feb2d7fbb39bf56902932f566d64181ce",
-    "bytes": 9154
+    "sha256": "cd4264a476d84fab69e60caa3037e70b3f20ec1ebc86379c4a4aa7424968d4ad",
+    "bytes": 8188
   },
   "artifact": {
-    "sha256": "7679a05b6c12ad0e7cfc412638c0e4777006f79b58459449db2154e3e9ed5215",
-    "bytes": 854321
+    "sha256": "5e306bbbb0128a9b1ca1a503828df589864e6766565e8b5075a22224a07c24d8",
+    "bytes": 976616
   }
 }

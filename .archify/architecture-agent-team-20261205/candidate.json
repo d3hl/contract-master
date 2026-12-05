@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Contract Master Agent Team",
+    "output": "docs/architecture/agent-team-archify.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/d3hl/contract-master",
+      "provider": "github",
+      "revision": "2254c5dfb9616fac746636ba4f8b7fc6a1c0c3f8"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "owner", "type": "external", "label": "Owner", "sublabel": "asks in chat · approves", "icon": "person",
+      "sources": [{ "path": "docs/policies/workflow.md", "line": 13 }] },
+    { "id": "chat", "type": "backend", "label": "Claude · chat", "sublabel": "writes issue + label", "tag": "adds needs-approval",
+      "sources": [{ "path": "docs/policies/workflow.md", "line": 10 }, { "path": "docs/policies/workflow.md", "line": 45 }] },
+    { "id": "linear", "type": "external", "label": "Linear D3S", "sublabel": "issues · plans · HANDOFF", "tag": "repo: label routing",
+      "sources": [{ "path": "docs/policies/workflow.md", "line": 7 }, { "path": "docs/policies/workflow.md", "line": 37 }] },
+    { "id": "automation", "type": "messagebus", "label": "Orca automation", "sublabel": "daily 12:00 SGT · fresh", "tag": "Opus 5.5 · effort high",
+      "sources": [{ "path": "config/orca-automation.json", "line": 5 }, { "path": "config/orca-automation.json", "line": 10 }] },
+    { "id": "coordinator", "type": "backend", "label": "Claude · coordinator", "sublabel": "triage · plan · confirm", "tag": "holds turn lease",
+      "sources": [{ "path": "docs/operations/orca.md", "line": 58 }, { "path": "docs/policies/workflow.md", "line": 78 }, { "path": "docs/policies/workflow.md", "line": 106 }] },
+    { "id": "guard", "type": "security", "label": "Coordinator guard", "sublabel": "no edits · merge · Linear", "tag": "on while lease held",
+      "sources": [{ "path": "contract_master/guard.py", "line": 76 }, { "path": "CLAUDE.md", "line": 22 }] },
+    { "id": "manager", "type": "database", "label": "Manager", "sublabel": "SQLite queue · outbox", "tag": "only Linear writer",
+      "sources": [{ "path": "contract_master/manager.py", "line": 79 }, { "path": "contract_master/outbox.py", "line": 14 }] },
+    { "id": "deepseek", "type": "backend", "label": "DeepSeek", "sublabel": "OpenCode · rh1-d3", "tag": "worker-start --on",
+      "sources": [{ "path": "config/deepseek-runner.json", "line": 14 }, { "path": "docs/operations/worker-host.md", "line": 4 }] },
+    { "id": "codex", "type": "security", "label": "Codex", "sublabel": "verify SHA · codex-merge", "tag": "d3hl-codex[bot]",
+      "sources": [{ "path": "docs/policies/workflow.md", "line": 86 }, { "path": "docs/policies/workflow.md", "line": 97 }, { "path": "config/registry.json", "line": 51 }] },
+    { "id": "github", "type": "external", "label": "GitHub", "sublabel": "6 registered repos", "tag": "PR by d3hl-orca[bot]",
+      "sources": [{ "path": "docs/policies/workflow.md", "line": 91 }, { "path": "config/registry.json", "line": 57 }] },
+    { "id": "bots", "type": "cloud", "label": "Advisory bots", "sublabel": "4 Orca bots · read-only", "tag": "report to owner chat",
+      "sources": [{ "path": "docs/operations/orca.md", "line": 101 }] },
+    { "id": "onepassword", "type": "security", "label": "1Password", "sublabel": "GitHub App keys", "tag": "op read at use only",
+      "sources": [{ "path": "docs/policies/context-and-security.md", "line": 47 }, { "path": "config/registry.json", "line": 60 }] }
+  ],
+  "boundaries": [
+    { "kind": "security-group", "label": "ntnsg-rh3 · coordinator host · trusted", "wraps": ["automation", "coordinator", "guard", "manager"] },
+    { "kind": "security-group", "label": "NTNSG-RH1 · sandboxed Orca server", "wraps": ["deepseek"] }
+  ],
+  "connections": [
+    { "id": "asks", "from": "owner", "to": "chat", "label": "request", "variant": "emphasis" },
+    { "id": "writes-issue", "from": "chat", "to": "linear", "label": "issue · needs-approval", "variant": "emphasis" },
+    { "id": "approves", "from": "owner", "to": "linear", "label": "removes label = approve", "variant": "security" },
+    { "id": "wakes", "from": "automation", "to": "coordinator", "label": "fresh turn", "variant": "emphasis" },
+    { "id": "reads", "from": "linear", "to": "coordinator", "label": "full issue read", "variant": "emphasis" },
+    { "id": "guarded", "from": "guard", "to": "coordinator", "label": "blocks", "variant": "security" },
+    { "id": "claims", "from": "coordinator", "to": "manager", "label": "triage · plan · claim", "variant": "emphasis" },
+    { "id": "dispatch", "from": "manager", "to": "deepseek", "label": "plan + attempt", "variant": "emphasis" },
+    { "id": "result", "from": "deepseek", "to": "codex", "label": "result @ SHA", "variant": "emphasis" },
+    { "id": "rework", "from": "codex", "to": "deepseek", "label": "rework ≤2", "variant": "dashed" },
+    { "id": "open-pr", "from": "manager", "to": "github", "label": "open-pr" },
+    { "id": "merge", "from": "codex", "to": "github", "label": "check · approve · merge", "variant": "emphasis" },
+    { "id": "merge-facts", "from": "github", "to": "coordinator", "label": "merge facts → confirm", "variant": "emphasis" },
+    { "id": "done", "from": "manager", "to": "linear", "label": "outbox: plan · Done", "variant": "emphasis" },
+    { "id": "keys", "from": "onepassword", "to": "codex", "label": "App keys", "variant": "security" },
+    { "id": "watch", "from": "bots", "to": "owner", "label": "findings only", "variant": "dashed" },
+    { "id": "escalate", "from": "codex", "to": "owner", "label": "2nd fail → escalate", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Primary path", "items": [
+      "Owner asks Claude in a chat → Claude writes the Linear issue with needs-approval → owner removes the label, which approves it",
+      "Orca automation starts a fresh coordinator turn (daily 12:00 SGT) → full issue read → manager triages, records the plan and claims",
+      "DeepSeek implements on rh1-d3 → open-pr pushes as d3hl-orca[bot] → Codex verifies the exact SHA, approves and merges as d3hl-codex[bot]",
+      "Claude reruns checks on the merged commit → the manager outbox writes Done to Linear"] },
+    { "dot": "rose", "title": "Trust boundaries", "items": [
+      "Only the coordinator on ntnsg-rh3 calls the manager API; the manager outbox is the only workflow writer to Linear",
+      "While a turn lease is held, guard.py blocks file edits, commit/push, merge, Claude handoffs, non-DeepSeek worker-start and Linear writes (incl. wrapped orca linear calls)",
+      "DeepSeek runs in a systemd-sandboxed Orca server on NTNSG-RH1: no 1Password, no gh login, never pushes",
+      "GitHub App keys are read with op read only for live open-pr and codex-merge. Two implementation attempts, then a human; a human change request vetoes"] },
+    { "dot": "cyan", "title": "Changes since the last rebuild", "items": [
+      "PR #77/#78: coordinator role guard, gated on the manager turn lease; #90 hardens it and adds validate-issue and flush",
+      "PR #81/#87: Claude writes Linear issues behind needs-approval, in the Executable Task / Feature Parent template layout",
+      "PR #79/#88: subscription-tracker and pve-orchenv onboarded (six registered repos); #80/#82 phase B branch protection",
+      "PR #83/#85: daily 12:00 SGT schedule with fresh sessions, Opus 5.5 at high effort; #89: four advisory Orca bots; #91: Beads auto-export off"] },
+    { "dot": "amber", "title": "Outside the main path", "items": [
+      "Advisory bots (Intake desk, PR desk, Ops watch, Owner briefing) run on Codex and report to the owner's chat; they never write Linear or touch PRs",
+      "Governance PRs: review-scan / review-verify / review-merge for registry and docs PRs in repos with governance_review (contract-master only)",
+      "Context: pinned bundle of a reviewed master commit, mounted read-only for workers; Context7 docs and optional Mem0 for planning (no secrets)",
+      "DeepSeek model calls go to OpenRouter with the worker's own login"] }
+  ]
+}
