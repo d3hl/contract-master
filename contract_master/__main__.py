@@ -42,6 +42,7 @@ COMMANDS = {
     "release": SETTLEMENT,
     "supersede": SETTLEMENT,
     "bundle": ("commit",),
+    "antigravity-verify": ("checkout", "prompt", "schema", "output"),
     "turn-start": (),
     "turn-renew": ("lease",),
     "turn-end": ("lease",),
@@ -104,6 +105,9 @@ def run(args):
     command = args.command
     if command.startswith("review-"):
         return review_commands(Store(args.database), registry, args)
+    if command == "antigravity-verify":
+        from . import antigravity
+        return antigravity.run(args.checkout, args.prompt, args.schema, args.output)
     if command.startswith("turn-"):
         lease = turns.TurnLease(Store(args.database))
         if command == "turn-start":

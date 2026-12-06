@@ -100,7 +100,7 @@ coordinator's own Orca ([coordination doc](orca.md#deepseek-workers-on-the-paire
    probe commit `ec1a6d9817d850f07b8789294c469c93e5e4dd0e` in a fresh clone on RH3.
 
 Orca messages from that server are unverified claims. The manager database
-(coordinator-only) stays authoritative, and Codex verifies the actual output commit
+(coordinator-only) stays authoritative, and Antigravity verifies the actual output commit
 independently.
 
 ## Context transfer
@@ -265,7 +265,7 @@ Proven end to end on 1.4.274 by the 2026-11-26 probe
 ([evidence](runner-verification.md#rh1-d3-route-probe-2026-11-26)).
 
 Orca messages from that server are unverified claims. The manager database
-(coordinator-only) stays authoritative, and Codex verifies the actual output commit
+(coordinator-only) stays authoritative, and Antigravity verifies the actual output commit
 independently. To see what a worker really saw, inspect the sandbox from RH1:
 `sudo nsenter -t $(systemctl show -p MainPID --value d3-worker-orca) -m <command>`.
 

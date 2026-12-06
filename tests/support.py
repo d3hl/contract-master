@@ -133,6 +133,7 @@ class FakeApp:
     def __init__(self, login=CODEX_LOGIN, app_id=7, opener=("coordinator", "User")):
         self.login, self.app_id, self.opener = login, app_id, opener
         self.pulls, self.review_list, self.runs, self.writes = {}, [], [], []
+        self.texts = []  # (kind, text) sent to GitHub, kept apart from writes
         self.fail = {}
 
     def _maybe_fail(self, name):
@@ -167,14 +168,16 @@ class FakeApp:
     def check_runs(self, commit):
         return [r for r in self.runs if r["head_sha"] == commit]
 
-    def create_check(self, commit, summary):
+    def create_check(self, commit, summary, author="antigravity"):
         self._maybe_fail("create_check")
         self.writes.append(("check", commit))
+        self.texts.append(("check", summary, author))
         self.runs.append({"app": {"id": self.app_id}, "head_sha": commit, "conclusion": "success"})
 
     def approve(self, number, commit, body):
         self._maybe_fail("approve")
         self.writes.append(("approve", number, commit))
+        self.texts.append(("approve", body))
         self.review_list.append({"user": {"login": self.login, "type": "Bot"}, "state": "APPROVED", "commit_id": commit})
 
     def merge(self, number, commit, method="squash"):

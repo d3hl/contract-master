@@ -262,5 +262,14 @@
   --now rh1-d3-tunnel` on RH3, then the remaining steps in the
   [plan](../plans/cutover-alma-worker.md). After it, and only on the owner's word, run
   plan step 5. Orca reported automation `c0e63d16-…` enabled (`0 12 * * *`) at 04:12 UTC.
+- **2026-12-06: Antigravity replaces Codex as verifier** (branch
+  `replace-codex-with-antigravity`, [design](../plans/replace-codex-with-antigravity.md),
+  [proof](runner-verification.md#antigravity-verifier-proof-2026-12-06)). The manager
+  runs the checks (`inspect-checkout`, `review-inspect`); Antigravity judges with
+  `antigravity-verify`; the `d3hl-codex` App still approves and merges. Takes effect
+  when the owner merges the PR. Before cancelling the Codex subscription: move or
+  disable the four Orca automations still on Codex (Docs upkeep `30bb32b9`, Intake desk
+  `8c4e078c` and `10891a78`, Owner briefing `1595e58f`); update the target repositories'
+  own `AGENTS.md` wording. Benchmark finding filed as D3S-174 (awaiting approval).
 - Local recovery: `.state/linear-audit/HANDOFF.md`, evidence manifest, settings
   screenshots and manager outbox preserve the result through Linear outages.

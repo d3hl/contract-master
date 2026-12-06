@@ -21,9 +21,12 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(any("merge_identity" in b for b in self.blockers(merge_identity=identity)))
 
     def test_role_assignment_is_enforced(self):
-        self.assertFalse(any("planning must be Claude" in b for b in self.blockers()))
-        for field, value in (("planning_runner", "codex"), ("verification_runner", "claude"), ("merge_runner", "human")):
-            self.assertTrue(any("planning must be Claude" in b for b in self.blockers(**{field: value})), field)
+        message = "planning must be Claude, verification Antigravity and merge the Codex App"
+        self.assertFalse(any(message in b for b in self.blockers()))
+        for field, value in (("planning_runner", "codex"), ("verification_runner", "claude"),
+                             ("verification_runner", "codex"), ("merge_runner", "human"),
+                             ("merge_runner", "antigravity")):
+            self.assertIn(self.repo_id + ": " + message, self.blockers(**{field: value}), field + "=" + value)
 
 
     def test_repository_labels_are_unique_and_prefixed(self):

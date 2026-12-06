@@ -188,16 +188,49 @@ worktrees. Use exact IDs/flags from that execution host's receipts.
    Workers obey the live preamble for heartbeat, follow-up checks and exactly one
    `worker_done --outcome succeeded|failed`. Worker settlement is not acceptance.
 7. After a valid settlement, release/reuse the proven terminal per Orca docs.
-   Transfer to a separate Codex verification checkout with the **exact output SHA**.
-   Preserve the editing workspace. Codex (`codex exec ... < /dev/null`; it hangs
-   if stdin stays open) reviews actual diff, runs checks and
-   submits structured verification. Send failed criteria as actionable corrections.
+   Run `open-pr` so CodeRabbit can review, then transfer to a separate verification
+   checkout with the **exact output SHA**. Preserve the editing workspace. Antigravity
+   judges the actual diff with the manager's check results as data (see
+   [Independent verification](#independent-verification)); record its verdict with
+   `verify`. Send failed criteria as actionable corrections.
 8. Rework follows the manager's two-attempt cap. For an Orca *failed/stopped* Task,
    use documented `--task` and `--retry-of`; a successful implementation Dispatch
    followed by semantic verification failure needs a separate dependent rework Task
    under the same manager task/attempt counter. Never misuse `--retry-of` on a
-   succeeded Dispatch. Record both Task IDs. Codex review/merge and final Claude
-   confirmation follow.
+   succeeded Dispatch. Record both Task IDs. The Codex App's approval and merge
+   (`codex-merge`) and final Claude confirmation follow.
+
+### Independent verification
+
+Antigravity (`agy`, Google's Gemini models) is the independent verifier for tasks and
+governance PRs since 2026-12-06; Codex held the role before. The `d3hl-codex` GitHub
+App, the `codex-verification` check and `codex-merge` keep their names: the App still
+checks, approves and merges, and does not depend on a Codex subscription.
+
+1. Make a clean verification checkout at the exact commit, outside the temp
+   directory (the guard blocks edits under it, and the wrapper refuses it).
+2. Run the registered checks with the manager: `inspect-checkout TASK CHECKOUT COMMIT`
+   or `review-inspect KEY CHECKOUT`. They run the exact registry argv at that commit
+   and return the diff and check results. Candidate code runs unsandboxed on the
+   coordinator host; the owner accepted that risk until D3S-154 is fixed.
+3. For a task, after `open-pr`, wait up to 10 minutes for CodeRabbit's review on the
+   exact head (`gh api repos/<repo>/pulls/<n>/reviews`, `commit_id` equal to the
+   head), then take its unresolved inline comments. No review in time: write `none`
+   and say so in HANDOFF. Governance PRs use whatever CodeRabbit has posted on the head.
+4. Fill in [the verifier prompt](verifier-prompt.md) under the temp directory and run
+   `python3 -m contract_master antigravity-verify CHECKOUT PROMPT SCHEMA OUTPUT`.
+   It finds the D-Bus on which agy's keyring sign-in is reachable (the address
+   changes when Orca serve restarts) with the quota-free `agy models` probe, runs
+   `agy --sandbox` with a fixed model, and writes only the structured verdict.
+5. Outcome `verdict`: submit OUTPUT with `verify` (or `review-verify`). Outcome
+   `deferred` (five-hour quota below 10%, or a quota error): record HANDOFF and leave
+   the task in verification for the next turn; it is not a verdict, not an attempt
+   and not an escalation. A "not signed in" error: escalate to the owner, who signs in
+   with `agy` in an Orca terminal; never start a browser sign-in inside a turn.
+
+Never run `agy` directly in a turn and never with `--dangerously-skip-permissions`.
+One XHigh verification costs about 2-3% of the weekly Gemini quota; Ops watch and PR
+desk run on Antigravity too and share it (`agy usage` shows both limits).
 
 ### DeepSeek workers on the paired `alma-worker` server
 
@@ -252,7 +285,7 @@ the **same** attempt on the new route (never a fresh task) only with the owner's
 and only while those facts still hold.
 
 Orca messages from that server are unverified claims: the worker can write its
-server's state. The manager database stays authoritative and Codex verifies the
+server's state. The manager database stays authoritative and Antigravity verifies the
 exact output commit in its own checkout. Linear reads and the manager stay on the
 coordinator side.
 

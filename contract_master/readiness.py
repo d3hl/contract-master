@@ -30,8 +30,9 @@ def report(registry):
             except ContractError as exc:
                 blockers.append(repo_id + ": " + str(exc))
         roles = (policy.get("planning_runner"), policy.get("verification_runner"), policy.get("merge_runner"))
-        if roles != ("claude", "codex", "codex"):
-            blockers.append(repo_id + ": planning must be Claude; verification and merge must be Codex")
+        # merge_runner "codex" names the d3hl-codex GitHub App, which still approves and merges.
+        if roles != ("claude", "antigravity", "codex"):
+            blockers.append(repo_id + ": planning must be Claude, verification Antigravity and merge the Codex App")
         config = policy.get("runner_config")
         if not config:
             blockers.append(repo_id + ": runner configuration is missing")

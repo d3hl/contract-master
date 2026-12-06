@@ -10,7 +10,10 @@
       "minLength": 1
     },
     "author": {
-      "const": "codex",
+      "enum": [
+        "codex",
+        "antigravity"
+      ],
       "type": "string"
     },
     "head_sha": {
