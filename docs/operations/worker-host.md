@@ -82,12 +82,20 @@ coordinator's own Orca ([coordination doc](orca.md#deepseek-workers-on-the-paire
    `task-create --run <run> --spec-file <spec> --retry-request <uuid>`.
    <!-- coderabbit-ai-generated:v1 -->
 
-   <!-- coderabbit-ai-generated-section:v1:c5b44ac31dcad7bb8a8b7e2dd2b527251c456ab6e9c7e2bf1ec930518887fe6d -->
+   <!-- coderabbit-ai-generated-section:v1:7090899000ec93cb0f6df163285a1aaa76b607fae24f8d48f82f9bb4208c8664 -->
 
 3. Copy the pinned context with `scp -pr <context dir> alma-courier:/srv/orca-context/`
    to preserve the digest directory's `0750` mode and the bundle's `0444` mode.
-   On the worker host, confirm the digest directory is `0750 courier:worker` before
-   dispatch. The spec refers to `/srv/orca-context/...`.
+   From RH3, set the copied directory's group as `courier` and inspect its mode
+   and ownership. Replace `<digest>` with the copied directory's name:
+
+   ```bash
+   ssh alma-courier 'chgrp worker "/srv/orca-context/<digest>" &&
+     stat -c "%a %U:%G" "/srv/orca-context/<digest>"'
+   ```
+
+   Dispatch only if the command succeeds and prints `750 courier:worker`.
+   The spec refers to `/srv/orca-context/...`.
 
    <!-- /coderabbit-ai-generated:v1 -->
 4. `orca orchestration worker-start --task <task> --run <run> --on alma-worker
