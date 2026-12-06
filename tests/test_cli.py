@@ -35,6 +35,14 @@ class CliTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(json.loads(run.stdout)["result"], {"delivered": 0, "status": "empty"})
 
+    def test_antigravity_verify_refuses_a_temp_checkout_as_json(self):
+        checkout = tempfile.gettempdir() + "/verify-x"
+        run = self.run_cli({"repositories": {}}, "antigravity-verify", checkout, "p.md", "s.json", "o.json")
+        self.assertEqual(run.returncode, 1)
+        error = json.loads(run.stderr)
+        self.assertFalse(error["ok"])
+        self.assertIn("outside the temp directory", json.dumps(error))
+
 
 if __name__ == "__main__":
     unittest.main()
