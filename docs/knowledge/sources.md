@@ -33,6 +33,9 @@ OpenCode 2.1.4 was verified with local CLI help and a real run. Context7 resolve
 and [configuration docs](https://github.com/anomalyco/opencode/blob/v2.1.2/services/www/src/docs/content/config.mdx)
 were checked against observed installed behavior.
 
+OpenCode 2.1.4 keeps provider keys in `opencode.db`, not `auth.json`; see
+[OpenCode provider keys](./opencode-provider-keys.md).
+
 Browser access correction, verified through authenticated settings snapshots:
 Orca status can report `browser_unavailable` while direct `tab create`/`snapshot`
 still works through an available browser route. Test the documented browser path
