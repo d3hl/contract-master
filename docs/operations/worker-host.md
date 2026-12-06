@@ -52,14 +52,20 @@ worker spec.
 | Worker worktrees | `/var/lib/orca-worker/worktrees/<repo>/<name>` (each project's `worktreeBasePath`) |
 | Pinned context | `/srv/orca-context/<digest>/` (`0750` courier:worker) |
 
-Orca repo ids on `alma-worker` (2026-12-06): contract-master `ed10c67b-…`,
-pve-orchenv `fe3c97fd-…`, subscription-tracker `79080168-…`, cf-mcp-gw `cd7f53ed-…`,
-action1-dashboard `b74f23eb-…`, corp-integrated-dashboard `799b6615-…`, each added with
+Orca repo ids on `alma-worker` (2026-12-07): contract-master `9e2591b2-…`,
+pve-orchenv `e4cec8d1-…`, subscription-tracker `44cc1064-…`, cf-mcp-gw `dce06f78-…`,
+action1-dashboard `e8ba1def-…`, corp-integrated-dashboard `0225857b-…`, each added with
 `orca repo add --environment alma-worker --path /var/lib/orca-worker/repos/<repo>` and
 `orca project setup-update --environment alma-worker --setup <id> --worktree-base-path
-/var/lib/orca-worker/worktrees` (`repo add` leaves it unset). The folder project
-`e060a26a-…` (`/var/lib/orca-worker`) only gives an Orca terminal as `worker` for
-maintenance; workers never use it. Clone a new repository from such a terminal:
+/var/lib/orca-worker/worktrees` (`repo add` leaves it unset). These ids are informative:
+dispatch always reads the current `repoId` from `project setups`. After the server
+restarted on Orca 1.4.292 (2026-12-06 14:09 UTC) it listed no repos or projects, although
+the clones were intact; re-adding them gave new ids (the 2026-12-06 ids, such as
+pve-orchenv `fe3c97fd-…`, no longer exist). Check `orca project setups --environment
+alma-worker --json` after every Orca upgrade on the VM. The folder project for
+`/var/lib/orca-worker` (formerly `e060a26a-…`) was not re-added; add it with
+`--kind folder` when you need an Orca terminal as `worker` for maintenance. Workers never
+use it. Clone a new repository from such a terminal:
 `git clone https://github.com/<owner>/<repo>.git ~/repos/<repo>`.
 
 ## Coordinator side (ntnsg-rh3)
