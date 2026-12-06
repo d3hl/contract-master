@@ -29,5 +29,29 @@ class VerifierDocsTests(unittest.TestCase):
         self.assertIn("| Antigravity | Independent verification", read("docs/policies/workflow.md"))
 
 
+class HandoffDocsTests(unittest.TestCase):
+    def test_handoff_is_short_current_state(self):
+        text = read("docs/operations/HANDOFF.md")
+        self.assertLessEqual(len(text.splitlines()), 40)
+        self.assertNotIn("pilot gate 8", text)
+        self.assertNotIn("Codex confirms", text)
+        self.assertIn("history.md", text)
+
+    def test_history_keeps_the_old_log_and_pilot_evidence(self):
+        text = read("docs/operations/history.md")
+        for phrase in ("Gate 8 **passed**", "RH1 stopped 2026-12-06", "Live test passed 2026-10-29",
+                       "Rechecked 2026-11-26 on Orca 1.4.274"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
+
+    def test_history_is_not_startup_reading(self):
+        self.assertNotIn("history.md", read("AGENTS.md"))
+        self.assertNotIn("history.md", read("config/registry.json"))
+
+    def test_coordinator_prompt_forbids_the_local_turn_log(self):
+        prompt = read("docs/operations/coordinator-prompt.md")
+        self.assertIn("Do not write `.state/coordinator-turn-HANDOFF.md`", prompt)
+
+
 if __name__ == "__main__":
     unittest.main()

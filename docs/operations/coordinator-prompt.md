@@ -30,6 +30,10 @@ mode 0700 and a file with mode 0600. This temporary artifact is allowed after le
 loss; it grants no manager write authority. Keep the original CLI error in the
 recorded Orca turn output. Include the spool path in HANDOFF only while still leased.
 
+Do not write `.state/coordinator-turn-HANDOFF.md` or any other local turn log: record
+HANDOFF only with the manager `handoff` command, and turn details in the Orca turn
+output.
+
 Read registry, doctor report, latest Linear HANDOFF and local unsynced handoffs.
 After acquiring a valid lease and before flushing, read the same user's temporary
 receipt spool. A current turn may pass an exact coordinator-generated receipt to

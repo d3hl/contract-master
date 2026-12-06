@@ -337,6 +337,9 @@ if that evidence is unavailable, keep the uncertain row and escalate.
 HANDOFF is stored in SQLite before export and enqueue. `export-handoffs` recreates
 `.state/handoffs/*.json` after an interrupted export. The outbox survives process
 restart, preserves order and reconciles delivery without duplicate updates.
+Coordinator turns keep no local turn log: `.state/coordinator-turn-HANDOFF.md`
+(1 MB, read by no prompt or person) was retired on 2026-12-07 (D3S-176) and moved to
+`.state/archive/coordinator-turn-HANDOFF-2026-12-07.md` on ntnsg-rh3.
 
 Installed Orca 1.4.235 rejected raw issue UUIDs with `linear issue` (even with
 `--id`). That limitation is fixed in installed **1.4.240**, whose help accepts a
