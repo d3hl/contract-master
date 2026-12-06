@@ -53,7 +53,8 @@ worker spec.
 | Pinned context | `/srv/orca-context/<digest>/` (`0750` courier:worker) |
 
 Orca repo ids on `alma-worker` (2026-12-06): contract-master `ed10c67b-…`,
-pve-orchenv `fe3c97fd-…`, subscription-tracker `79080168-…`, each added with
+pve-orchenv `fe3c97fd-…`, subscription-tracker `79080168-…`, cf-mcp-gw `cd7f53ed-…`,
+action1-dashboard `b74f23eb-…`, corp-integrated-dashboard `799b6615-…`, each added with
 `orca repo add --environment alma-worker --path /var/lib/orca-worker/repos/<repo>` and
 `orca project setup-update --environment alma-worker --setup <id> --worktree-base-path
 /var/lib/orca-worker/worktrees` (`repo add` leaves it unset). The folder project
@@ -80,24 +81,10 @@ coordinator's own Orca ([coordination doc](orca.md#deepseek-workers-on-the-paire
    and take the `repoId` of the target's clone (the ids above). Never use this machine's id.
 2. On the coordinator's own Orca: `orca orchestration run-create --objective ...`, then
    `task-create --run <run> --spec-file <spec> --retry-request <uuid>`.
-   <!-- coderabbit-ai-generated:v1 -->
-
-   <!-- coderabbit-ai-generated-section:v1:7090899000ec93cb0f6df163285a1aaa76b607fae24f8d48f82f9bb4208c8664 -->
-
-3. Copy the pinned context with `scp -pr <context dir> alma-courier:/srv/orca-context/`
-   to preserve the digest directory's `0750` mode and the bundle's `0444` mode.
-   From RH3, set the copied directory's group as `courier` and inspect its mode
-   and ownership. Replace `<digest>` with the copied directory's name:
-
-   ```bash
-   ssh alma-courier 'chgrp worker "/srv/orca-context/<digest>" &&
-     stat -c "%a %U:%G" "/srv/orca-context/<digest>"'
-   ```
-
-   Dispatch only if the command succeeds and prints `750 courier:worker`.
-   The spec refers to `/srv/orca-context/...`.
-
-   <!-- /coderabbit-ai-generated:v1 -->
+3. Copy the pinned context and set its group and modes as described in
+   [Context transfer](#context-transfer). Preserve transfer metadata, inspect the
+   resulting ownership and modes, and verify access as `worker` before dispatch.
+   The spec refers to `/srv/orca-context/<digest>/bundle.json`.
 4. `orca orchestration worker-start --task <task> --run <run> --on alma-worker
    --worktree new-top-level --repo id:<repoId> --name <task> --agent opencode2
    --setup skip --retry-request <uuid> --json`, then `worker-read --dispatch <id>`.
@@ -115,6 +102,35 @@ coordinator's own Orca ([coordination doc](orca.md#deepseek-workers-on-the-paire
 Orca messages from that server are unverified claims. The manager database
 (coordinator-only) stays authoritative, and Codex verifies the actual output commit
 independently.
+
+## Context transfer
+
+The coordinator's umask can make a local digest directory `0700`. `scp -r` can
+retain that restriction, and new files belong to `courier`'s primary group, which
+is not `worker`. The parent directory's permissions do not grant access through
+the digest directory. For each new bundle, substitute the verified context
+directory and its 64-character digest below, then run all three steps before
+dispatch:
+
+```sh
+scp -pr <context-dir> alma-courier:/srv/orca-context/
+ssh alma-courier 'chgrp worker /srv/orca-context/<digest> /srv/orca-context/<digest>/bundle.json &&
+  chmod 0750 /srv/orca-context/<digest> &&
+  chmod 0440 /srv/orca-context/<digest>/bundle.json &&
+  stat -c "%a %U:%G %n" /srv/orca-context/<digest> /srv/orca-context/<digest>/bundle.json'
+ssh alma-worker 'sudo -n -u worker test -r /srv/orca-context/<digest>/bundle.json &&
+  sudo -n -u worker test ! -w /srv/orca-context/<digest>/bundle.json &&
+  sudo -n -u worker test ! -w /srv/orca-context/<digest> &&
+  sudo -n -u worker test ! -w /srv/orca-context'
+```
+
+Stop if any step fails. Dispatch only if the ownership check prints
+`750 courier:worker` for the digest directory and `440 courier:worker` for the
+bundle, and every worker access check succeeds. `worker` can read the bundle but cannot modify or replace
+it. Use the admin alias only for the access check; never put it in a worker spec.
+Check the transferred bundle's digest and source against the pinned reference as
+usual. Reuse an existing digest only after validating its contents and permissions;
+never overwrite a bundle that a worker is using.
 
 ## OpenRouter key
 

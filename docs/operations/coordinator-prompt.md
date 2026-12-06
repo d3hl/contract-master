@@ -63,7 +63,10 @@ through Orca only. The runner's `environment` (`alma-worker`, user `worker` on t
 AlmaLinux worker VM) names the paired worker server: start its worker with
 `--on alma-worker` (Orca refuses `--environment` on `worker-start`), a new top-level
 worktree and `--repo id:<repoId>` read from that server's `project setups` row, as in the
-Orca coordination doc. Copy pinned context in as `courier` to `/srv/orca-context`, and
+Orca coordination doc. Copy pinned context in as `courier` to `/srv/orca-context`,
+set the digest directory and bundle to group `worker` with modes `0750` and `0440`,
+and verify worker read access without write access before dispatch, following the
+worker host doc's context-transfer procedure. Then
 collect an output commit only by its full SHA as `courier`, never by branch name, as in
 the worker host doc. The Run, Task, check, ack
 and release stay on this Orca, with no `--environment` and no server mailbox terminal.

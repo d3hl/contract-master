@@ -237,5 +237,16 @@
   branch name. Next: merge this PR, pull `main`, run one small task end to end on
   `alma-worker`, re-enable the automation, then stop RH1's `d3-worker-orca` and
   `rh1-d3-tunnel` and record that date here; RH1's files stay 14 days from it.
+- 2026-12-06 PR #95 review follow-up: all six registered repositories now have ready
+  git project setups on `alma-worker`, with verified clone paths and
+  `/var/lib/orca-worker/worktrees` as the worktree base (P1, `contract-master-4dv`).
+  The three new d3-corp clones are clean and owned by `worker`. P2
+  (`contract-master-jec`) was reproduced with a context created under umask `077`:
+  `scp -r` produced a `0700 courier:courier` digest directory and `worker` could not
+  read the bundle. The revised [transfer procedure](worker-host.md#context-transfer)
+  sets `courier:worker`, directory `0750` and bundle `0440`, and requires an access
+  check before dispatch. Verified with the pinned `84ca586b…80fad8` bundle: worker
+  read succeeds, bytes match the coordinator copy, and worker has no write access
+  to the file, directory or parent. No worker was launched or automation resumed.
 - Local recovery: `.state/linear-audit/HANDOFF.md`, evidence manifest, settings
   screenshots and manager outbox preserve the result through Linear outages.

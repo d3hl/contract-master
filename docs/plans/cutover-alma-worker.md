@@ -16,9 +16,16 @@ DeepSeek workers run on the rebuildable AlmaLinux VM `alma-worker` (pve-orchenv
   local port 6793 because `rh1-d3` holds 6792. The pairing code names the server's own
   port, so it was rewritten to `ws://127.0.0.1:6793` before `orca environment add
   --name alma-worker`. Pasting the raw code would have paired over rh1-d3's tunnel.
-- **Projects.** contract-master, pve-orchenv and subscription-tracker are cloned as
+- **Projects.** All six registered repositories (contract-master, pve-orchenv,
+  subscription-tracker, cf-mcp-gw, action1-dashboard and corp-integrated-dashboard) are cloned as
   `worker` (public HTTPS, no credential helper) under `/var/lib/orca-worker/repos` and
   registered with `worktreeBasePath` `/var/lib/orca-worker/worktrees`.
+- **Context access.** The review reproduced a `0700 courier:courier` digest directory
+  after copying a bundle created under umask `077`; `worker` could not read it.
+  The [context-transfer procedure](../operations/worker-host.md#context-transfer)
+  now explicitly sets group `worker`, directory mode `0750` and bundle mode `0440`.
+  Verified on the VM: `worker` reads the transferred bundle, its SHA-256 matches the
+  coordinator's copy, and `worker` cannot write the bundle, digest directory or parent.
 - **OpenRouter key.** OpenCode 2.1.4 reads keys from `opencode.db` (table `credential`),
   not `auth.json`. The owner entered the key with `opencode2 auth login` as `worker`,
   started in `/var/lib/orca-worker`. From `admin`'s home the login fails with
