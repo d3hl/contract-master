@@ -419,7 +419,7 @@ class Manager:
     def _authorize_merge(self, db, task, app, number, commit):
         verification = task["verification"]
         if not verification or verification["verdict"] != "pass" or verification["reviewed_commit"] != commit:
-            raise ContractError("Passing Codex verification of the output commit required")
+            raise ContractError("Passing independent verification of the output commit required")
         pull = app.pull(number)
         if pull["head"]["sha"] != commit:
             raise _HeadMoved(pull["head"]["sha"])
@@ -437,7 +437,7 @@ class Manager:
         verification, pull_request = task["verification"], task.get("pull_request")
         identity, commit = task["policy"].get("merge_identity"), task["output_commit"]
         if not verification or verification["verdict"] != "pass" or verification["reviewed_commit"] != commit:
-            raise ContractError("Passing Codex verification of the output commit required")
+            raise ContractError("Passing independent verification of the output commit required")
         if not pull_request:
             raise ContractError("Open the PR before merging")
         if not identity or app.login != identity["login"]:
@@ -460,7 +460,7 @@ class Manager:
             runs = app.check_runs(commit)
             if not any(r["app"]["id"] == app.app_id and r["head_sha"] == commit and r["conclusion"] == "success"
                        for r in runs):
-                summary = "Codex verified " + commit + " for " + task_id + ". " + verification["diff_evidence"]
+                summary = "Antigravity verified " + commit + " for " + task_id + ". " + verification["diff_evidence"]
                 with self._provider_write(task_id, token, "codex_merge", commit) as (db, current):
                     self._authorize_merge(db, current, app, number, commit)
                     app.create_check(commit, summary)
@@ -468,7 +468,7 @@ class Manager:
             if not github.approved_by(latest, identity, commit):
                 with self._provider_write(task_id, token, "codex_merge", commit) as (db, current):
                     self._authorize_merge(db, current, app, number, commit)
-                    app.approve(number, commit, "Codex verification passed for " + commit)
+                    app.approve(number, commit, "Independent verification (Antigravity) passed for " + commit)
             self._merge_step(task_id, token, "approved", commit)
             try:
                 with self._provider_write(task_id, token, "codex_merge", commit) as (db, current):

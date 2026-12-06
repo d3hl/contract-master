@@ -234,7 +234,7 @@ class RepoApp:
     def create_check(self, commit, summary):
         return self.call("POST", "/check-runs", {
             "name": CHECK_NAME, "head_sha": commit, "status": "completed", "conclusion": "success",
-            "output": {"title": "Codex verification passed", "summary": summary}})
+            "output": {"title": "Independent verification (Antigravity) passed", "summary": summary}})
 
     def approve(self, number, commit, body):
         return self.call("POST", "/pulls/" + str(number) + "/reviews",

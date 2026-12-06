@@ -76,6 +76,8 @@ class CodexMergeTests(WorkflowFixture):
         self.assertEqual([w[0] for w in self.app.writes[-3:]], ["check", "approve", "merge"])
         self.assertEqual(writes(self.app, "merge"), [("merge", 1, B)])
         self.assertEqual(receipt["merger"], "codex-bot[bot]")
+        self.assertEqual(self.app.texts[-1], ("approve", "Independent verification (Antigravity) passed for " + B))
+        self.assertTrue(self.app.texts[-2][1].startswith("Antigravity verified " + B + " for " + self.task_id + ". "))
         task = self.manager.task(self.task_id)
         self.assertEqual(task["merge_steps"], {"check": B, "approved": B, "merged": B})
         evidence = self.completion(confirm=False)

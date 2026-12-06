@@ -185,6 +185,9 @@ class IntakeTests(GovernanceFixture):
         app = self.app()
         merged = self.merge(app)
         self.assertEqual(merged["phase"], "merged")
+        head = record["head_sha"]
+        self.assertEqual(app.texts[-1], ("approve", "Independent verification (Antigravity) passed for " + head))
+        self.assertTrue(app.texts[-2][1].startswith("Antigravity verified " + head + " for " + record["key"] + ". "))
         reopened = self.intake(pull=pull(state="closed", merged=True, merged_at="2026-11-01T00:00:00Z"))
         self.assertEqual(reopened["phase"], "merged")
         self.assertEqual(reopened["merge_receipt"], merged["merge_receipt"])

@@ -44,8 +44,9 @@ WRAPPER_VALUE_OPTIONS = {
 }
 WRAPPERS = set(WRAPPER_VALUE_OPTIONS) | {"command", "nohup", "setsid"}
 LINEAR_WRITE = "Blocked a Linear write: coordinator turns write Linear only through the manager outbox (flush-one)."
-HANDOFF = ("Coordinator turns hand implementation and testing to DeepSeek through Orca and "
-           "verification and merge to Codex; Claude does not do them itself.")
+HANDOFF = ("Coordinator turns hand implementation and testing to DeepSeek through Orca, "
+           "verification to Antigravity (antigravity-verify) and merge to the Codex App; "
+           "Claude does not do them itself.")
 
 
 def allowed_runners(root=ROOT):
@@ -169,7 +170,7 @@ def _check_words(words, root):
     if program == "git" and _git_subcommand(words) in ("commit", "push"):
         return "Blocked git " + _git_subcommand(words) + ". " + HANDOFF
     if program == "gh" and _after(words, "gh")[:2] == ["pr", "merge"]:
-        return "Blocked gh pr merge: only Codex merges, through codex-merge or review-merge."
+        return "Blocked gh pr merge: only the Codex App merges, through codex-merge or review-merge."
     if _is_orca(words[0]):
         rest = words[1:]
         # Global options may precede the group, so find it; an unknown word after it fails closed.

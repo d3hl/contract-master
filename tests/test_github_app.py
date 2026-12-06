@@ -84,6 +84,7 @@ class GitHubAppTests(unittest.TestCase):
         self.assertEqual(approve[2]["commit_id"], "b" * 40)
         self.assertEqual((merge[0], merge[1], merge[2]["sha"]), ("PUT", "/repos/example/repo/pulls/7/merge", "b" * 40))
         self.assertEqual((check[2]["name"], check[2]["head_sha"]), ("codex-verification", "b" * 40))
+        self.assertEqual(check[2]["output"]["title"], "Independent verification (Antigravity) passed")
 
     def test_errors_never_leak_key_or_token(self):
         def failing(method, path, body=None, auth=None):

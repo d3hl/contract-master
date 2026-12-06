@@ -59,6 +59,14 @@ class GuardTests(unittest.TestCase):
                         "python3 -m contract_master codex-merge T tok", "codex exec review < /dev/null"):
             self.assertIsNone(self.blocked(bash(command)), command)
 
+    def test_refusals_name_antigravity_for_verification_and_the_codex_app_for_merge(self):
+        commit = self.blocked(bash("git commit -m x"))
+        self.assertIn("verification to Antigravity", commit)
+        self.assertIn("merge to the Codex App", commit)
+        merge = self.blocked(bash("gh pr merge 5 --squash"))
+        self.assertIn("only the Codex App merges", merge)
+        self.assertIsNone(self.blocked(bash("python3 -m contract_master antigravity-verify /srv/c p.md s.json o.json")))
+
     def test_quoted_newlines_stay_inside_one_word(self):
         review = 'codex exec "Review this diff.\nRun git diff and the registered checks." < /dev/null'
         self.assertIsNone(self.blocked(bash(review)))
