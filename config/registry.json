@@ -45,7 +45,7 @@
       },
       "planning_runner": "claude",
       "implementation_runner": "deepseek-portable",
-      "verification_runner": "codex",
+      "verification_runner": "antigravity",
       "merge_runner": "codex",
       "merge_gate_audited": true,
       "merge_identity": {
@@ -161,7 +161,7 @@
       },
       "planning_runner": "claude",
       "implementation_runner": "deepseek-portable",
-      "verification_runner": "codex",
+      "verification_runner": "antigravity",
       "merge_runner": "codex",
       "merge_gate_audited": true,
       "merge_identity": {
@@ -233,7 +233,7 @@
       },
       "planning_runner": "claude",
       "implementation_runner": "deepseek-portable",
-      "verification_runner": "codex",
+      "verification_runner": "antigravity",
       "merge_runner": "codex",
       "merge_gate_audited": true,
       "merge_identity": {
@@ -311,7 +311,7 @@
       },
       "planning_runner": "claude",
       "implementation_runner": "deepseek-portable",
-      "verification_runner": "codex",
+      "verification_runner": "antigravity",
       "merge_runner": "codex",
       "merge_gate_audited": true,
       "merge_identity": {
@@ -393,7 +393,7 @@
       },
       "planning_runner": "claude",
       "implementation_runner": "deepseek-portable",
-      "verification_runner": "codex",
+      "verification_runner": "antigravity",
       "merge_runner": "codex",
       "merge_gate_audited": true,
       "merge_identity": {
@@ -472,7 +472,7 @@
       },
       "planning_runner": "claude",
       "implementation_runner": "deepseek-portable",
-      "verification_runner": "codex",
+      "verification_runner": "antigravity",
       "merge_runner": "codex",
       "merge_gate_audited": true,
       "merge_identity": {
