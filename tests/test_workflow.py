@@ -1,6 +1,8 @@
 import copy
+import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from stat import S_IMODE
 
 from contract_master import context
 from contract_master.adapters import Orca
@@ -160,6 +162,18 @@ class WorkflowTests(WorkflowFixture):
         path.write_text('{}')
         with self.assertRaises(ContractError): self.manager.prepare_dispatch(self.task_id, self.token, self.runner)
         with self.assertRaises(ContractError): context.build(self.master, self.commit, ["AGENTS.md"], self.root / "bad", [])
+
+    def test_bundle_directory_mode_under_restrictive_umask(self):
+        destination = self.root / "restricted-context"
+        old_umask = os.umask(0o077)
+        try:
+            reference = context.build(self.master, self.commit, ["AGENTS.md"], destination, [self.commit])
+        finally:
+            os.umask(old_umask)
+        bundle = Path(reference["path"])
+        self.assertEqual(S_IMODE(bundle.parent.stat().st_mode), 0o750)
+        self.assertEqual(S_IMODE(bundle.stat().st_mode), 0o444)
+        self.assertEqual(context.load(reference, ["AGENTS.md"])["source_commit"], self.commit)
 
     def test_actual_git_bundle_ignores_mutable_worktree(self):
         (self.master / "AGENTS.md").write_text("unreviewed changes")

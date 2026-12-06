@@ -4,7 +4,7 @@ Verified against installed Orca **1.4.235**, using its own version-matched guide
 and command help on 2026-10-25, and rechecked on installed **1.4.240** (2026-10-25)
 and **1.4.243** (2026-10-29: Linear listing, pagination and full reads; pilot gate 4);
 **1.4.274** (2026-11-26) changed the remote worker start route to `--on` (see
-[below](#deepseek-workers-on-the-paired-rh1-d3-server)).
+[below](#deepseek-workers-on-the-paired-alma-worker-server)).
 Re-read the installed guide after upgrades. Resolve the executable once:
 `ORCA_CLI_COMMAND`, otherwise `orca-dev` in an advertised dev session, otherwise
 `orca-ide` on Linux. Never use Linux's bare GNOME `orca`. The Python adapter
@@ -199,47 +199,50 @@ worktrees. Use exact IDs/flags from that execution host's receipts.
    succeeded Dispatch. Record both Task IDs. Codex review/merge and final Claude
    confirmation follow.
 
-### DeepSeek workers on the paired `rh1-d3` server
+### DeepSeek workers on the paired `alma-worker` server
 
-The configured runner sets `"environment": "rh1-d3"`: its workers run on a
-separate Orca server owned by Linux user `d3` on NTNSG-RH1 ([worker host](worker-host.md)).
-The server runs in a systemd sandbox that hides the rest of that account. The
-coordinator on ntnsg-rh3 reaches it through an SSH tunnel, copies pinned context in
-with `scp` and fetches output commits as git bundles over SSH (exact commands in the
-worker host doc).
+Since 2026-12-06 the configured runner sets `"environment": "alma-worker"`: its workers
+run on the Orca server of the AlmaLinux worker VM, as the unprivileged Linux user
+`worker` ([worker host](worker-host.md)). The VM is built by pve-orchenv's
+`worker_host` role and holds no personal credentials. The coordinator on ntnsg-rh3
+reaches the server through the `alma-worker-tunnel` user unit (RH3 `127.0.0.1:6793` to
+the VM's `127.0.0.1:6792`, as the forward-only `courier` account). It copies pinned
+context in to `/srv/orca-context` and collects output commits by full SHA, both as
+`courier` (exact commands in the worker host doc). The previous host `rh1-d3` stays
+paired as the rollback until RH1 is released.
 
-**Route (Orca 1.4.274 and later): place the worker with `--on rh1-d3`.** The Run, Task
-and mailbox stay on the coordinator's own Orca; only the worker lives on the server, and
-it is addressed by Dispatch id, never by a terminal handle. Installed 1.4.274 refuses
-`worker-start --environment rh1-d3` before launch with `agent_server_route_refused`
+**Route (Orca 1.4.274 and later): place the worker with `--on alma-worker`.** The Run,
+Task and mailbox stay on the coordinator's own Orca; only the worker lives on the server,
+and it is addressed by Dispatch id, never by a terminal handle. Installed 1.4.274 refuses
+`worker-start --environment <server>` before launch with `agent_server_route_refused`
 (first seen on D3S-136, 2026-11-26) and suggests `--on`. Orca 1.4.243 had the opposite
 rule (`--on` refused with `server_required`), so re-read the installed placement guide
 after every upgrade (`skills get orchestration --reference references/placement-and-remote.md`).
 `--worktree current` is not valid with `--on`.
 
-1. Read the server's own project row: `project setups --environment rh1-d3 --json`.
-   Take `repoId` from the row whose `projectId` matches the target and that is `ready`,
-   `kind` git, `hostId` `local`. Never reuse this machine's id (the registry's
-   `orca_repo_id`).
+1. Read the server's own project row: `project setups --environment alma-worker --json`.
+   Take `repoId` from the row whose path is the target's clone under
+   `/var/lib/orca-worker/repos` and whose `kind` is git. Never reuse this machine's id
+   (the registry's `orca_repo_id`).
 2. Create the Run and Task on this Orca: `orchestration run-create --objective ...`,
    then `task-create --run <run> --spec ... --retry-request ...`. No `--environment`,
    no `--from`, no server mailbox terminal.
 3. `worker_command(..., server_repo_id=<repoId>)` returns `worker-start --task ... --run ...
-   --on rh1-d3 --worktree new-top-level --repo id:<repoId> --name <task> --setup skip
+   --on alma-worker --worktree new-top-level --repo id:<repoId> --name <task> --setup skip
    --agent opencode2 --retry-request ... --json`. Then read the worker with
-   `orchestration worker-read --dispatch <id>`. On 2026-10-30 (D3S-115) OpenCode showed the
-   prompt pasted but unsubmitted: send exactly one Enter and confirm it started, never
-   paste the prompt again. The 2026-11-26 probe showed the same on this route. One plain
-   `terminal send --environment rh1-d3 --terminal <handle> --enter` started the worker; the
-   handle is the `terminal` field of the `worker-start` receipt, and `--wait-submit` is
-   rejected without `--text`, so leave it off.
+   `orchestration worker-read --dispatch <id>`. On older routes OpenCode sometimes showed
+   the prompt pasted but unsubmitted (D3S-115, the 2026-11-26 probe): if so, send exactly
+   one Enter with `terminal send --environment alma-worker --terminal <handle> --enter`
+   (the `terminal` field of the receipt) and never paste the prompt again. Both
+   2026-12-06 probes on alma-worker started on their own (`input_accepted`).
 4. `orchestration check --run <run> --wait`, then `worker-release --dispatch <id>`. All
-   local; none take `--environment rh1-d3`. `check` marks the message handled, so there is
-   no separate ack.
+   local; none take `--environment alma-worker`. `check` marks the message handled, so
+   there is no separate ack.
 
-Proven end to end on 1.4.274 by the 2026-11-26 probe (Run `run_11aca60c494d`, Task
-`task_b56e969c456a`, Dispatch `ctx_b0453172b7ad`;
-[evidence](runner-verification.md#rh1-d3-route-probe-2026-11-26)).
+Proven on 2026-12-06 by the alma-worker probe (Run `run_a714d9b78dfa`, Task
+`task_490fce2f499c`, Dispatch `ctx_05bbeaea27f2`;
+[evidence](runner-verification.md#alma-worker-probe-2026-12-06)). The same route ran on
+`rh1-d3` from 2026-11-26 ([evidence](runner-verification.md#rh1-d3-route-probe-2026-11-26)).
 
 A start refused with `agent_server_route_refused` launched nothing. Evidence for D3S-136:
 the manager receipt `refused/agent_server_route_refused`, `request-show` returning
