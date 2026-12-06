@@ -166,6 +166,14 @@ class GuardTests(unittest.TestCase):
         runner = json.loads((ROOT / "config/deepseek-runner.json").read_text())
         self.assertIn((runner["environment"], runner["agent"]), guard.allowed_runners())
 
+    def test_coordinator_prompt_names_the_configured_runner(self):
+        runner = json.loads((ROOT / "config/deepseek-runner.json").read_text())
+        prompt = (ROOT / "docs/operations/coordinator-prompt.md").read_text()
+        self.assertIn(f"--on {runner['environment']}", prompt)
+        stale = {"rh1-d3", "alma-worker"} - {runner["environment"]}
+        for environment in stale:
+            self.assertNotIn(f"--on {environment}", prompt)
+
     def test_only_read_only_subagents_run(self):
         for kind in ("Explore", "Plan", "web-fetch"):
             self.assertIsNone(self.blocked({"tool_name": "Agent", "tool_input": {"subagent_type": kind}}), kind)

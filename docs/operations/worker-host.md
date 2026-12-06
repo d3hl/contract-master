@@ -1,12 +1,146 @@
 # DeepSeek worker host
 
-Since 2026-11-03, DeepSeek/OpenCode workers run as Linux user **`d3`** on
-**`NTNSG-RH1`** (RHEL 9.8), on their own Orca server inside a systemd sandbox. The
-coordinator runs on **`ntnsg-rh3`**. It reaches the server through an SSH tunnel and
-pairs it as saved environment **`rh1-d3`**. This replaces the `cm-worker` account
-([previous setup](#previous-setup-cm-worker)).
+Since 2026-12-06 (D3S-160), DeepSeek/OpenCode workers run on **`alma-worker`**, an
+AlmaLinux 10 VM built from code by pve-orchenv's `worker_host` role
+([pve-orchenv `docs/worker-vm.md`](https://github.com/d3hl/pve-orchenv/blob/main/docs/worker-vm.md)).
+The VM holds no personal credentials and can be rebuilt. Its Orca server runs as the
+unprivileged user **`worker`**. The coordinator runs on **`ntnsg-rh3`**, reaches the
+server through an SSH tunnel and pairs it as saved environment **`alma-worker`**. The
+previous host `rh1-d3` ([below](#previous-host-rh1-d3-rollback)) stays stopped but
+intact as the rollback until RH1 is released.
 
 ## Isolation
+
+The VM exists only to run workers, so its isolation is the host's own: the
+`orca-worker.service` unit runs as `worker` with no capabilities and
+`NoNewPrivileges`, `ProtectSystem=strict` (writable only `/var/lib/orca-worker`),
+`ProtectHome=yes` and a private `/tmp`. The guest firewall (nftables) drops all
+inbound traffic except SSH from the coordinator and blocks outbound traffic to private
+networks, so a worker reaches public HTTPS but not the LAN. `worker` has no login shell,
+sudo or Docker. The role's settings are fixed by its design and checked by
+`ansible/tests/verify_worker.yml`; this repository does not restate them.
+
+Workers hold no GitHub credential and never push. Their only credential is the worker's
+own capped OpenRouter key, which they can read and leak; the owner accepts this. `open-pr`
+(d3hl-orca) pushes output commits from the coordinator.
+
+Probe evidence: [runner verification](runner-verification.md#alma-worker-probe-2026-12-06).
+
+## Accounts
+
+| Account | Use | Access from RH3 |
+|---|---|---|
+| `admin` | operator; passwordless sudo through cloud-init | SSH alias `alma-worker`, key `~/.ssh/id_ed25519_alma_admin` |
+| `courier` | tunnel, context copy in, result fetch out; group `worker`, can forward only to `127.0.0.1:6792` | SSH alias `alma-courier`, key `~/.ssh/id_ed25519_alma_courier` |
+| `worker` | runs the Orca server and every worker | none (no login) |
+
+Both SSH aliases use `HostKeyAlias alma-worker` with `StrictHostKeyChecking yes`; the
+ED25519 host key was checked against the VM console. The admin key never goes into a
+worker spec.
+
+## Layout on alma-worker
+
+| Item | Location |
+|---|---|
+| Service | `orca-worker.service` (`User=worker`), Orca server on `127.0.0.1:6792`, logs in the journal |
+| Server data | `/var/lib/orca-worker/orca-serve` |
+| OpenCode | `/opt/orca-worker/bin/opencode2` → the pinned OpenCode 2.1.4 |
+| OpenCode config | `/var/lib/orca-worker/config/opencode/opencode.json` (model `openrouter/deepseek/deepseek-v4.1-flash-1017`, root-owned) |
+| OpenRouter key | `/var/lib/orca-worker/data/opencode/opencode.db`, table `credential` (OpenCode 2.x ignores `auth.json`) |
+| Git identity | `/var/lib/orca-worker/config/git/config`: `contract-master DeepSeek worker <d3-worker@d3hl.invalid>` |
+| Repo clones | `/var/lib/orca-worker/repos/<repo>`, public HTTPS, no credential helper |
+| Worker worktrees | `/var/lib/orca-worker/worktrees/<repo>/<name>` (each project's `worktreeBasePath`) |
+| Pinned context | `/srv/orca-context/<digest>/` (`0750` courier:worker) |
+
+Orca repo ids on `alma-worker` (2026-12-06): contract-master `ed10c67b-…`,
+pve-orchenv `fe3c97fd-…`, subscription-tracker `79080168-…`, each added with
+`orca repo add --environment alma-worker --path /var/lib/orca-worker/repos/<repo>` and
+`orca project setup-update --environment alma-worker --setup <id> --worktree-base-path
+/var/lib/orca-worker/worktrees` (`repo add` leaves it unset). The folder project
+`e060a26a-…` (`/var/lib/orca-worker`) only gives an Orca terminal as `worker` for
+maintenance; workers never use it. Clone a new repository from such a terminal:
+`git clone https://github.com/<owner>/<repo>.git ~/repos/<repo>`.
+
+## Coordinator side (ntnsg-rh3)
+
+| Item | Location |
+|---|---|
+| SSH aliases | `alma-worker` (admin) and `alma-courier` (courier) in `~/.ssh/config`, host `10.203.1.209` |
+| Tunnel | user unit `~/.config/systemd/user/alma-worker-tunnel.service` (lingering): `ssh -N … -L 127.0.0.1:6793:127.0.0.1:6792 alma-courier` |
+| Orca environment | `alma-worker`, endpoint `ws://127.0.0.1:6793`; name used with `worker-start --on` |
+
+Port 6793 is used because `rh1-d3` holds 6792 on RH3.
+
+## Dispatch flow
+
+Place the worker with `--on alma-worker`. The Run, Task and mailbox stay on the
+coordinator's own Orca ([coordination doc](orca.md#deepseek-workers-on-the-paired-alma-worker-server)).
+
+1. Read the server's project row: `orca project setups --environment alma-worker --json`,
+   and take the `repoId` of the target's clone (the ids above). Never use this machine's id.
+2. On the coordinator's own Orca: `orca orchestration run-create --objective ...`, then
+   `task-create --run <run> --spec-file <spec> --retry-request <uuid>`.
+3. Copy the pinned context in: `scp -r <context dir> alma-courier:/srv/orca-context/`. The
+   spec refers to `/srv/orca-context/...`.
+4. `orca orchestration worker-start --task <task> --run <run> --on alma-worker
+   --worktree new-top-level --repo id:<repoId> --name <task> --agent opencode2
+   --setup skip --retry-request <uuid> --json`, then `worker-read --dispatch <id>`.
+5. `orca orchestration check --run <run> --wait`, then `worker-release --dispatch <id>`.
+6. **Collect the output commit by its full SHA**, never by branch name, as `courier`:
+
+   ```
+   git fetch alma-courier:/var/lib/orca-worker/worktrees/<repo>/<name> <full 40-character SHA>
+   git cat-file -e <full 40-character SHA>^{commit}
+   ```
+
+   Then check the parent, author and diff before using it. Proven on 2026-12-06 with
+   probe commit `ec1a6d9817d850f07b8789294c469c93e5e4dd0e` in a fresh clone on RH3.
+
+Orca messages from that server are unverified claims. The manager database
+(coordinator-only) stays authoritative, and Codex verifies the actual output commit
+independently.
+
+## OpenRouter key
+
+The owner enters the key on the VM; it never goes into a repository. OpenCode 2.x keeps
+it in `opencode.db`, so a file such as `auth.json` is ignored and the worker silently
+falls back to OpenCode's default model. As `admin`, start in the worker's own home
+(from `/home/admin` the login fails with `UnexpectedStatus: 500`, because `worker`
+cannot read that directory):
+
+```
+sudo -u worker /usr/bin/env -C /var/lib/orca-worker -i HOME=/var/lib/orca-worker \
+  XDG_CONFIG_HOME=/var/lib/orca-worker/config XDG_DATA_HOME=/var/lib/orca-worker/data \
+  XDG_CACHE_HOME=/var/lib/orca-worker/cache XDG_STATE_HOME=/var/lib/orca-worker/state \
+  PATH=/opt/orca-worker/bin:/usr/bin opencode2 auth login
+```
+
+Choose OpenRouter. Check with the same prefix and `opencode2 models | grep -c
+'^openrouter/'` (more than zero), then confirm with a probe that the worker's session
+reports provider `openrouter`.
+
+## Rebuild, re-pair or remove
+
+- Rebuild or reconfigure: pve-orchenv `worker_action=configure` and
+  `ansible/tests/verify_worker.yml`, run by the owner. Then re-enter the key, re-clone and
+  re-register the projects, and probe.
+- Re-pair: restart `orca-worker`, read the newest `orca://pair?code=…` from its journal
+  over SSH as `admin`, change the code's `endpoint` from `ws://127.0.0.1:6792` to
+  `ws://127.0.0.1:6793`, and pass it to `orca environment add --name alma-worker`
+  without printing it. Pasted unchanged, the code would pair over rh1-d3's tunnel.
+- Remove: pause the automation, drain, `orca environment rm --environment alma-worker`,
+  `systemctl --user disable --now alma-worker-tunnel`, then destroy the VM with
+  pve-orchenv's lifecycle.
+
+## Previous host: rh1-d3 (rollback)
+
+From 2026-11-03 to 2026-12-06, workers ran as Linux user `d3` on NTNSG-RH1 (RHEL 9.8),
+on their own Orca server inside a systemd sandbox, paired as `rh1-d3`. RH1 is kept
+stopped but intact for 14 days after the cutover as the rollback: pause, drain
+alma-worker, start `d3-worker-orca` and `rh1-d3-tunnel`, revert the cutover PR, probe,
+resume ([plan](../plans/cutover-alma-worker.md)). The setup below is kept for that.
+
+### Isolation
 
 `d3` on RH1 is a full user account. It has passwordless `sudo`, belongs to the
 `docker` group, and holds personal credentials (`gh` login, SSH keys, an API token in
@@ -30,7 +164,7 @@ output commits from the coordinator.
 
 Probe evidence: [runner verification](runner-verification.md#rh1-d3-probe-2026-11-03).
 
-## Layout on NTNSG-RH1
+### Layout on NTNSG-RH1
 
 | Item | Location |
 |---|---|
@@ -51,7 +185,7 @@ pve-orchenv `b295279a-…` (re-added 2026-12-03 after `d2492923-…` disappeared
 `repo add` leaves it unset),
 subscription-tracker `05a7fc9e-…` (added 2026-11-29 the same way).
 
-## Coordinator side (ntnsg-rh3)
+### Coordinator side (ntnsg-rh3)
 
 | Item | Location |
 |---|---|
@@ -62,12 +196,12 @@ subscription-tracker `05a7fc9e-…` (added 2026-11-29 the same way).
 The SSH key lives only on RH3 and grants RH3 → RH1, never the reverse. The worker
 cannot see `~/.ssh/authorized_keys` on RH1.
 
-## Dispatch flow
+### Dispatch flow
 
 Place the worker with `--on rh1-d3` (Orca 1.4.274 and later). The Run, Task and mailbox
 stay on the coordinator's own Orca; only the worker lives on the server and it is
 addressed by Dispatch id. `worker-start --environment rh1-d3` is refused with
-`agent_server_route_refused` ([coordination doc](orca.md#deepseek-workers-on-the-paired-rh1-d3-server)).
+`agent_server_route_refused` ([coordination doc](orca.md#deepseek-workers-on-the-paired-alma-worker-server)).
 
 1. Read the server's project row: `orca project setups --environment rh1-d3 --json`.
    Use `repoId` of the `ready` git row with `hostId: local` for the target (the ids above).
@@ -103,7 +237,7 @@ Orca messages from that server are unverified claims. The manager database
 independently. To see what a worker really saw, inspect the sandbox from RH1:
 `sudo nsenter -t $(systemctl show -p MainPID --value d3-worker-orca) -m <command>`.
 
-## Rebuild or remove
+### Rebuild or remove
 
 - Restart: `sudo systemctl restart d3-worker-orca`. Sandbox tmpfs contents are lost;
   `~/worker` and `~/.orca-serve` persist.
@@ -127,6 +261,6 @@ independently. To see what a worker really saw, inspect the sandbox from RH1:
 From 2026-10-29 to 2026-11-03, workers ran as the locked-down user `cm-worker`
 (`cm-worker-orca.service`, `127.0.0.1:6791`, binaries under
 `/opt/contract-master-worker`), paired as environment `cm-worker` from a coordinator
-on RH1. It is still running as a fallback. `/opt/contract-master-worker` is shared
-with the new setup, so keep it. To retire `cm-worker`: `sudo systemctl disable --now
-cm-worker-orca`, then `sudo userdel -r cm-worker`.
+on RH1. It was retired on 2026-11-26: the service is disabled and the account removed
+(`userdel -r`); the disabled unit file and `/opt/contract-master-worker`, which
+`d3-worker-orca` uses, remain ([plan](../plans/orca-upgrade-rh1-rh3.md)).

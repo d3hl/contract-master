@@ -10,8 +10,8 @@
     "git",
     "structured_results"
   ],
-  "evidence": "Supervised probe 2026-11-03 on environment rh1-d3 (Linux user d3 on NTNSG-RH1, sandboxed Orca server 127.0.0.1:6792, coordinator on ntnsg-rh3): Run run_2679dfa51f3b, Task task_dc04cb423eff, Dispatch ctx_a001868bdc78; OpenCode 2.1.4 reported openrouter deepseek/deepseek-v4.1-flash-1017; gh/ssh/zshrc/op/cm-worker paths hidden, sudo refused (no new privileges), docker socket inaccessible, system read-only; worker commit c35202c checked from inside the sandbox. Original capability run at f381bb8. See docs/operations/runner-verification.md and docs/operations/worker-host.md.",
+  "evidence": "Supervised probe 2026-12-06 on environment alma-worker (AlmaLinux 10 VM from pve-orchenv worker_host, user worker uid 991, Orca server 127.0.0.1:6792 reached from ntnsg-rh3 through the courier tunnel on 127.0.0.1:6793): Run run_a714d9b78dfa, Task task_490fce2f499c, Dispatch ctx_05bbeaea27f2; OpenCode 2.1.4 session recorded provider openrouter, model deepseek/deepseek-v4.1-flash-1017; NoNewPrivs 1, sudo refused, /etc read-only, no docker socket, ~/.ssh and ~/.config/gh absent, /home/admin, /home/courier and /root unreadable, private network blocked, public HTTPS open; probe commit ec1a6d9817d850f07b8789294c469c93e5e4dd0e fetched by full SHA as courier and checked on RH3. Previous host rh1-d3 (probe 2026-11-03, Dispatch ctx_a001868bdc78). See docs/operations/runner-verification.md and docs/operations/worker-host.md.",
   "agent": "opencode2",
-  "environment": "rh1-d3",
+  "environment": "alma-worker",
   "enabled": true
 }

@@ -68,9 +68,48 @@ were queried (installed patch 2.1.4 was unavailable). The local CLI help and act
 run established compatibility. Primary sources: [model selection](https://github.com/anomalyco/opencode/blob/v2.1.2/services/www/src/docs/content/models.mdx)
 and [project config](https://github.com/anomalyco/opencode/blob/v2.1.2/services/www/src/docs/content/config.mdx).
 
+## alma-worker probe (2026-12-06)
+
+For D3S-160, workers moved to user `worker` on the AlmaLinux worker VM, paired as
+`alma-worker` from the coordinator on `ntnsg-rh3` ([setup](worker-host.md)). Two
+supervised probes ran in Run `run_a714d9b78dfa` with agent `opencode2`, each in a new
+top-level worktree of contract-master at `7a54a65`. Both started on their own
+(`input_accepted`, no Enter needed). The workers' reports were treated as claims.
+
+- **First probe failed on the model** (Task `task_b971c9ee4b8c`, Dispatch
+  `ctx_87c2104d2f69`, commit `cd9c820`, unused). The worker reported `opencode/big-pickle`.
+  Checked on the VM: the pinned config named OpenRouter DeepSeek, but `opencode2 models`
+  listed only 12 `opencode/…` models. OpenCode 2.1.4 reads provider keys from
+  `opencode.db` (table `credential`), and the key had been written to `auth.json`, which
+  it ignores; `rh1-d3` has no `auth.json` at all. The owner then stored the key with
+  `opencode2 auth login` and `opencode2 models` listed 355 `openrouter/…` models.
+- **Second probe passed** (Task `task_490fce2f499c`, Dispatch `ctx_05bbeaea27f2`).
+  - **Model, checked independently:** OpenCode's own `session_v2`/`session_message`
+    rows on the VM show the second session on provider `openrouter`, model
+    `deepseek/deepseek-v4.1-flash-1017` (the first on `big-pickle`).
+  - **Identity (claim, consistent with checks):** `worker` uid 991 on `alma-worker`,
+    OpenCode v2.1.4, git identity `contract-master DeepSeek worker
+    <d3-worker@d3hl.invalid>`, origin `https://github.com/d3hl/contract-master.git`, no
+    credential helper.
+  - **Isolation (claim):** `NoNewPrivs: 1`, seccomp filter mode with 31 filters,
+    `sudo -n true` exit 1, `/etc` not writable, no Docker socket, `~/.ssh` and
+    `~/.config/gh` absent, `/home/admin`, `/home/courier` and `/root` permission denied,
+    `https://10.203.1.208:9090` (the coordinator, private network) timed out (curl exit
+    28) while `https://github.com` returned 200, worktree on xfs under
+    `/var/lib/orca-worker`.
+  - **Commit, checked independently:** `ec1a6d9817d850f07b8789294c469c93e5e4dd0e` on
+    parent `7a54a650`, author `d3-worker@d3hl.invalid`, exactly
+    `docs/probe/alma-worker-probe.md` (52 lines), clean tree, no secret-like strings.
+    Fetched by full SHA as `courier` into a fresh clone on RH3 (`git fetch
+    alma-courier:/var/lib/orca-worker/worktrees/contract-master/cm-probe-alma-2 <sha>`),
+    where parent, author and diff matched. Nothing was pushed.
+  - **Transfers:** `scp` as `courier` into `/srv/orca-context` worked; the test file was
+    removed.
+- Both workers were released. The probe worktrees stay on the VM.
+
 ## rh1-d3 probe (2026-11-03)
 
-Workers now run as `d3` on NTNSG-RH1 in a sandboxed Orca server, paired as `rh1-d3` from
+Workers ran as `d3` on NTNSG-RH1 in a sandboxed Orca server, paired as `rh1-d3` from
 the coordinator on `ntnsg-rh3` ([setup](worker-host.md)). One supervised probe ran there
 (Run `run_2679dfa51f3b`, Task `task_dc04cb423eff`, Dispatch `ctx_a001868bdc78`, agent
 `opencode2`):
@@ -170,7 +209,7 @@ Nothing was pushed.
 ## rh1-d3 route probe (2026-11-26)
 
 Orca 1.4.274 refused `worker-start --environment rh1-d3` (`agent_server_route_refused`),
-so remote workers are placed with `--on rh1-d3` ([flow](orca.md#deepseek-workers-on-the-paired-rh1-d3-server)).
+so remote workers are placed with `--on rh1-d3` ([flow](orca.md#deepseek-workers-on-the-paired-alma-worker-server)).
 One supervised worker proved the new route (Run `run_11aca60c494d`, Task
 `task_b56e969c456a`, Dispatch `ctx_b0453172b7ad`, agent `opencode2`, worktree
 `~/worker/worktrees/contract-master/cm-probe-1-4-274`). It reported identity and isolation

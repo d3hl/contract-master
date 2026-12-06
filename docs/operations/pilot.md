@@ -50,6 +50,11 @@ not store/provision credentials. It does not assert production eligibility.
    `~/.orca-serve` and `~/worker` visible, no sudo, no docker socket). Probe Dispatch
    `ctx_a001868bdc78` confirmed the model and the hidden credential paths
    ([evidence](runner-verification.md#rh1-d3-probe-2026-11-03)). Runner `enabled: true`.
+   **Moved 2026-12-06 (D3S-160):** workers run as user `worker` on the AlmaLinux worker
+   VM, environment `alma-worker`, which holds no personal credentials. Probe Dispatch
+   `ctx_05bbeaea27f2` confirmed OpenRouter DeepSeek from the VM's own session records and
+   the confinement ([evidence](runner-verification.md#alma-worker-probe-2026-12-06)).
+   `rh1-d3` stays as the rollback for 14 days ([worker host](worker-host.md)).
 4. Recheck Linear context completeness and project pagination after any Orca upgrade.
    Blocking relation direction was verified live on the newly created D3S-99/100 pair
    and is covered by an adapter test.

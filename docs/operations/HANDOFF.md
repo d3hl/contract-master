@@ -168,7 +168,7 @@
   `task-543ba26c…`, attempt 1, phase implementing): the launch was refused before anything
   started (no Orca task, Dispatch or worktree; `request-show` absent on both Orcas). The
   automation was disabled again the same day. `worker_command` now builds the `--on` route
-  ([Orca doc](orca.md#deepseek-workers-on-the-paired-rh1-d3-server)). The probe passed the
+  ([Orca doc](orca.md#deepseek-workers-on-the-paired-alma-worker-server)). The probe passed the
   same day (Dispatch `ctx_b0453172b7ad`, [evidence](runner-verification.md#rh1-d3-route-probe-2026-11-26)),
   and so did the Linear recheck and a reconcile on a database copy (plan Steps 5.3-5.4).
   The owner keeps the schedule `* 12 * * *` (as cron: every minute 12:00-12:59 SGT; live
@@ -224,5 +224,18 @@
   the owner and `d3hl-codex`; phase B would remove the owner's way around it. Other work
   arrives as ordinary issues in the registered repositories' Linear projects; widening
   scope is a reviewed registry change.
+- 2026-12-06: D3S-160 cutover from `rh1-d3` to `alma-worker` (plan
+  [cutover-alma-worker](../plans/cutover-alma-worker.md), [worker host](worker-host.md)).
+  Automation `c0e63d16-…` paused for it. Drain: every Orca dispatch settled; no manager
+  task implementing or in rework (the only active records, D3S-166 `awaiting_review` and
+  D3S-169 `planning`, belong to closed issues and are blocked "Issue is closed"). RH1-only
+  commits (two probes, the superseded D3S-149 attempt) bundled. Backups: RH3
+  `~/backups/d3s-160-2026-12-06/`, RH1 `~/backups/rh1-worker-d3s160-2026-12-06.tgz`.
+  Probe Dispatch `ctx_05bbeaea27f2` passed
+  ([evidence](runner-verification.md#alma-worker-probe-2026-12-06)); the runner now names
+  `alma-worker`. New collect step: fetch output commits by full SHA as `courier`, never by
+  branch name. Next: merge this PR, pull `main`, run one small task end to end on
+  `alma-worker`, re-enable the automation, then stop RH1's `d3-worker-orca` and
+  `rh1-d3-tunnel` and record that date here; RH1's files stay 14 days from it.
 - Local recovery: `.state/linear-audit/HANDOFF.md`, evidence manifest, settings
   screenshots and manager outbox preserve the result through Linear outages.

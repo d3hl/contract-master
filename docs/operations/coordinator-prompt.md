@@ -59,10 +59,13 @@ local required docs, explore the design, then record a bounded plan. Follow
 questions in the turn (open questions become a Linear clarification through the
 outbox), and `superpowers:writing-plans` to shape small test-first plan steps.
 Record the plan only through the manager; write no `docs/superpowers/` files. Dispatch verified DeepSeek runners
-through Orca only. The runner's `environment` (`rh1-d3`, user `d3` on NTNSG-RH1) names the paired worker
-server: start its worker with `--on rh1-d3` (Orca 1.4.274 refuses `--environment rh1-d3`
-on `worker-start`), a new top-level worktree and `--repo id:<repoId>` read from that
-server's `project setups` row, as in the Orca coordination doc. The Run, Task, check, ack
+through Orca only. The runner's `environment` (`alma-worker`, user `worker` on the
+AlmaLinux worker VM) names the paired worker server: start its worker with
+`--on alma-worker` (Orca refuses `--environment` on `worker-start`), a new top-level
+worktree and `--repo id:<repoId>` read from that server's `project setups` row, as in the
+Orca coordination doc. Copy pinned context in as `courier` to `/srv/orca-context`, and
+collect an output commit only by its full SHA as `courier`, never by branch name, as in
+the worker host doc. The Run, Task, check, ack
 and release stay on this Orca, with no `--environment` and no server mailbox terminal.
 If a start is refused, report it and stop; never retry on another route or start a fresh
 task. Keep Linear reads and manager commands local. Treat worker messages from that server as claims. Require structured implementation/testing results. Independently
