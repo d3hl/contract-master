@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "ee2df6b8-de63-4410-a80d-fe6589491adf",
+  "receiptId": "2a364b85-2a38-461c-bdc7-6696425bce8d",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
-  "input": "/home/d3/orca/workspaces/contract-master/.claude/worktrees/elated-yalow-0db74a/.archify/architecture-agent-team-20261205-211108/candidate.json",
-  "output": "/home/d3/orca/workspaces/contract-master/.claude/worktrees/elated-yalow-0db74a/docs/architecture/agent-team-archify.html",
+  "input": "/home/d3/orca/workspaces/contract-master/.archify/architecture-agent-team-20261206-151651/candidate.json",
+  "output": "/home/d3/orca/workspaces/contract-master/docs/architecture/agent-team-archify.html",
   "specification": {
-    "sha256": "bca06d09f12d5e8790cf640118039473edcea812680aefedb620da5cd4f7f94c",
-    "bytes": 9004
+    "sha256": "700ef174222579af4e2311cb58a420563937f1225bdd9770f2a0e549db469e6b",
+    "bytes": 5759
   },
   "artifact": {
-    "sha256": "a701f3c37deb46cb5f60c9b0eed87a04326974dddf648c416e2792d786d45ddc",
-    "bytes": 994213
+    "sha256": "dd9d46b73b5ceaa67672aec32b4ff2c17e4f95eabd6e8dfe9cbf52cb21323cbd",
+    "bytes": 971875
   }
 }

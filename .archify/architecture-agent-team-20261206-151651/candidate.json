@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Contract Master agent team: request to merged change",
+    "output": "docs/architecture/agent-team-archify.html",
+    "locale": "en",
+    "quality_profile": "showcase"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    { "id": "person", "type": "external", "icon": "person", "label": "Person", "sublabel": "requests · approves issues" },
+    { "id": "chat", "type": "frontend", "label": "Claude chat", "sublabel": "writes issue + needs-approval" },
+    { "id": "linear", "type": "external", "label": "Linear", "sublabel": "issues · plans · HANDOFF" },
+    { "id": "orca", "type": "backend", "label": "Orca automation", "sublabel": "sole scheduler", "tag": "daily run" },
+    { "id": "coordinator", "type": "backend", "label": "Coordinator", "sublabel": "Claude · plans · decides Done", "tag": "turn lease" },
+    { "id": "guard", "type": "security", "label": "Guard hook", "sublabel": "blocks edits · merge · Linear writes" },
+    { "id": "manager", "type": "backend", "label": "Manager", "sublabel": "phase gates · ownership" },
+    { "id": "store", "type": "database", "label": "Task state", "sublabel": "SQLite queue · revisions" },
+    { "id": "outbox", "type": "messagebus", "label": "Linear outbox", "sublabel": "only workflow writer" },
+    { "id": "deepseek", "type": "backend", "label": "DeepSeek worker", "sublabel": "OpenCode · implements + tests" },
+    { "id": "codex", "type": "backend", "label": "Codex verifier", "sublabel": "diff + checks at exact commit" },
+    { "id": "apps", "type": "security", "label": "GitHub Apps", "sublabel": "d3hl-orca opens · d3hl-codex merges" },
+    { "id": "github", "type": "cloud", "label": "GitHub", "sublabel": "target repo · PR" },
+    { "id": "onepassword", "type": "external", "label": "1Password", "sublabel": "App keys" }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Coordinator host · trusted", "wraps": ["orca", "coordinator", "guard", "manager", "store", "outbox", "codex", "apps"] },
+    { "kind": "security-group", "label": "Manager · coordinator-only", "wraps": ["manager", "store", "outbox"] },
+    { "kind": "region", "label": "Worker host · sandbox", "wraps": ["deepseek"] }
+  ],
+  "connections": [
+    { "id": "p1", "from": "person", "to": "chat", "label": "1 describe need", "variant": "emphasis" },
+    { "id": "p2", "from": "chat", "to": "linear", "label": "2 issue · needs-approval", "variant": "emphasis" },
+    { "id": "approve", "from": "person", "to": "linear", "label": "remove label = approve", "variant": "security" },
+    { "id": "p3", "from": "orca", "to": "coordinator", "label": "3 start turn", "variant": "emphasis" },
+    { "id": "p4", "from": "coordinator", "to": "manager", "label": "4 reconcile · plan", "variant": "emphasis" },
+    { "id": "read", "from": "manager", "to": "linear", "label": "read full issue" },
+    { "id": "state", "from": "manager", "to": "store", "label": "task · lease" },
+    { "id": "p5", "from": "coordinator", "to": "deepseek", "label": "5 dispatch", "variant": "emphasis" },
+    { "id": "result", "from": "deepseek", "to": "coordinator", "label": "result JSON", "variant": "dashed" },
+    { "id": "p6", "from": "coordinator", "to": "codex", "label": "6 verify", "variant": "emphasis" },
+    { "id": "p7", "from": "manager", "to": "apps", "label": "7 open PR · merge", "variant": "emphasis" },
+    { "id": "pr", "from": "apps", "to": "github", "label": "PR · approve · merge", "variant": "emphasis" },
+    { "id": "key", "from": "apps", "to": "onepassword", "label": "read key", "variant": "security" },
+    { "id": "p8", "from": "manager", "to": "outbox", "label": "8 enqueue Done", "variant": "emphasis" },
+    { "id": "write", "from": "outbox", "to": "linear", "label": "comment · status", "variant": "emphasis" },
+    { "id": "refuse", "from": "guard", "to": "coordinator", "label": "refuse", "variant": "security" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Primary path", "items": [
+      "1–2 A person describes the need; Claude writes the Linear issue labelled needs-approval",
+      "The person removes the label: that is the approval",
+      "3–4 Orca starts a coordinator turn; Claude reconciles Linear through the manager and plans",
+      "5 DeepSeek implements and tests in a sandbox and returns JSON only",
+      "6 Codex reads the real diff and reruns checks at the exact commit",
+      "7 The PR is opened as d3hl-orca and merged as d3hl-codex",
+      "8 Claude confirms the merged commit; Done goes to Linear through the outbox"
+    ]},
+    { "dot": "rose", "title": "Trust boundaries", "items": [
+      "Workers get no manager token, database or Linear credentials",
+      "While a turn holds the lease, the guard blocks edits, merges, Claude handoffs and Linear writes",
+      "App keys stay in 1Password; the PR-opening App cannot approve its own PR",
+      "Only the manager outbox writes workflow updates to Linear"
+    ]},
+    { "dot": "amber", "title": "Gates", "items": [
+      "planning → implementing → verifying → awaiting review → done",
+      "Two implementation attempts, then a human escalation",
+      "A new head returns the task to verification",
+      "A human's latest change request blocks completion"
+    ]},
+    { "dot": "slate", "title": "Unknowns (not in the description)", "items": [
+      "How Orca learns about a merge: no GitHub-to-Orca notification is described; the next scheduled run reads it",
+      "Where Codex runs is drawn on the coordinator host; its model provider is not stated",
+      "Which model provider the DeepSeek worker calls is not stated",
+      "Verifier change to Antigravity is planned, not merged: Codex is shown"
+    ]}
+  ]
+}
