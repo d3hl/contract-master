@@ -68,6 +68,38 @@ were queried (installed patch 2.1.4 was unavailable). The local CLI help and act
 run established compatibility. Primary sources: [model selection](https://github.com/anomalyco/opencode/blob/v2.1.2/services/www/src/docs/content/models.mdx)
 and [project config](https://github.com/anomalyco/opencode/blob/v2.1.2/services/www/src/docs/content/config.mdx).
 
+## Antigravity verifier proof (2026-12-06)
+
+Antigravity replaces Codex as the independent verifier
+([design](../plans/replace-codex-with-antigravity.md)). On ntnsg-rh3 (RHEL 10.3),
+`agy` 1.5.25 with `--sandbox --model gemini-4-hydrogen-xhigh`, structured output
+against the verification schema, stdin closed, each in a clean checkout at the exact
+commit outside the temp directory. Check results came from the earlier verification
+records, as `inspect-checkout` will provide them. Every checkout stayed clean.
+
+| Set | Result |
+|---|---|
+| 10 commits Codex sent back (D3S-129, 141, 143, 146, 149, 150, 157, 158 x2, 173) | Codex's exact defect found in 6; `rework` in 9; one broken commit passed (D3S-141) |
+| 5 commits Codex passed that merged (D3S-143, 149, 157, 158, 173) | 3 passes; 2 reworks, all points real: D3S-158 `8af0404` (later fixed in pve-orchenv #15 and #18), D3S-157 `2ee6b4b` (filed as D3S-174). No false rework |
+| D3S-173 `ee140a4` with Codex's original prompt | missed 3 of 3 (default, `--effort high`, XHigh); caught with the checklist prompt |
+| `antigravity-verify` end to end on D3S-173 `04c69f9` | found the keyring bus on its own; `pass`, author `antigravity` (conversation `eb2028fe…`) |
+
+Sandbox: plain `--sandbox` blocks `pip install`. With `read_url` grants for PyPI and
+Ansible's directories in temp, pve-orchenv's `test` check passed 1269 of 1270; the
+rebuild-gate happy path fails only in the sandbox. So the manager runs the checks
+(`inspect-checkout`, `review-inspect`) and Antigravity judges; the owner accepted the
+D3S-154 risk of unsandboxed candidate checks on the coordinator host.
+
+Sign-in: `agy` keeps it in the GNOME keyring unlocked by the Orca serve session; when
+Orca serve restarted, a stale `DBUS_SESSION_BUS_ADDRESS` made every run wait for a
+browser sign-in. `agy models` lists models only on the signed-in bus and uses no quota.
+
+Quota: about 2-3% of the weekly Gemini limit per XHigh verification; the five-hour
+limit ran out after about 15 runs ("Individual quota reached"). `agy usage` shows both.
+
+CodeRabbit on `ee140a4` (test PR #98, closed): did not flag the line Codex found, and
+raised two other real points about the same `grep -c` check.
+
 ## alma-worker probe (2026-12-06)
 
 For D3S-160, workers moved to user `worker` on the AlmaLinux worker VM, paired as

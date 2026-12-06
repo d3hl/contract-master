@@ -8,7 +8,7 @@
 - Check: registered `unit` suite. No deployment, credential changes or product code.
 - Linear parent D3S-98; implementation D3S-99; pilot D3S-100 is blocked by D3S-99.
 - Work budget: one issue, one active writer, initial implementation plus one rework.
-- Codex reviews and merges; Claude checks merged result before Done; humans handle escalations.
+- Antigravity verifies and reviews (Codex until 2026-12-06); the Codex App approves and merges; Claude checks merged result before Done; humans handle escalations.
 
 Coordination was **enabled** at gate 7: one Orca scheduled automation runs the
 coordinator turn (schedule `c0e63d16-c147-40b2-bb1b-5698891f2ff0` on `ntnsg-rh3`;

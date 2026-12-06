@@ -12,7 +12,7 @@ head, and the merge. The gates must not get weaker.
 
 | Job | Today | After |
 |---|---|---|
-| Verify: rerun registered checks at the exact commit in a clean checkout, judge each acceptance criterion, read the actual diff | `codex exec` run by the coordinator | **Antigravity**: `agy` in print mode, same prompt, same JSON contract |
+| Verify: rerun registered checks at the exact commit in a clean checkout, judge each acceptance criterion, read the actual diff | `codex exec` run by the coordinator | **Antigravity** judges in print mode (`antigravity-verify`, same JSON contract); the manager runs the checks (`inspect-checkout` / `review-inspect`) |
 | Approve the exact head, post `codex-verification`, merge with that `sha` | GitHub App `d3hl-codex` through `codex-merge` / `review-merge` | **Unchanged.** The App is the owner's own GitHub App (key in 1Password); it does not depend on the Codex subscription |
 | Review comments | none | **CodeRabbit** (already installed, reviews every PR) becomes an input the verifier must address; it is not a gate |
 
@@ -135,6 +135,20 @@ Additions, all approved by the owner:
    10% of the 5-hour limit, or on a quota error, the result is "deferred": verify in
    the next turn. A deferral is not a verdict, not an attempt and not an escalation.
 4. **CodeRabbit as input** (already Goal 4).
+
+**Checks run by the manager (owner decision, 2026-12-06).** Antigravity's `--sandbox`
+blocks package downloads; with PyPI allowed and Ansible's directories in temp,
+pve-orchenv's `test` check still failed one test (1269/1270) only inside the sandbox.
+So the coordinator runs the registered checks with `inspect-checkout` (tasks) or
+`review-inspect` (governance PRs), which run the exact registry argv at the exact
+commit, and gives the results to Antigravity as data; Antigravity judges the diff and
+criteria in its sandbox and may run small read-only commands. Candidate code then runs
+unsandboxed on the coordinator host: the owner accepts that D3S-154 risk until D3S-154
+is fixed. This is how the benchmark ran.
+
+**Open for the cut-over (not in this PR):** four enabled Orca automations still run on
+Codex (Docs upkeep, Intake desk x2, Owner briefing), and Ops watch and PR desk already
+run on Antigravity and share the verifier's quota.
 
 ## Left to the builder
 

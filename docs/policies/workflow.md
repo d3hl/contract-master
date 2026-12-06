@@ -9,7 +9,9 @@
 | Orca | Sole scheduler and coordinator: triage, agent assignment, sequencing, monitoring, escalation; the coordinator turn runs on Claude |
 | Claude | Writing Linear issues in a chat session (held by `needs-approval`), code investigation, brainstorming, design, planning, completion decision |
 | DeepSeek | Scoped implementation, tests, requested corrections |
-| Codex | Independent verification, PR review and merge |
+| Antigravity | Independent verification of tasks and governance PRs (`antigravity-verify`, judging the manager's check results and CodeRabbit's comments as data) |
+| Codex App (`d3hl-codex`) | Posts `codex-verification`, approves and merges the exact verified head; a GitHub App, independent of any Codex subscription |
+| CodeRabbit | Advisory PR review; its unresolved comments are verifier input, not a gate |
 | Human | Approves Claude-written Linear issues by removing `needs-approval`; handles escalations only (unresolved verification, provider errors, scope disputes); may veto a PR by requesting changes |
 | Target repository | Product implementation, tests, architecture, product docs and API contracts |
 
@@ -83,19 +85,20 @@ and planning the new revision. One active revision per issue is enforced in SQLi
    context, scope, dependencies and workspace ownership. Persist request identity
    before an Orca mutation. DeepSeek receives the complete plan, attempt number,
    scope, acceptance, check IDs, bundle reference and prior corrections.
-3. **verifying:** collect DeepSeek's result, then Codex independently reads the
-   actual diff and runs registry checks at the exact output commit. Implementation
+3. **verifying:** collect DeepSeek's result; the manager runs the registry checks at
+   the exact output commit (`inspect-checkout`) and Antigravity independently reads
+   the actual diff and judges each criterion. Implementation
    check completion moves Linear to In Review; failed checks remain in verification
-   until Codex records actionable rework. In Review does not mean accepted. Once an
+   until the verifier records actionable rework. In Review does not mean accepted. Once an
    output commit exists, `open-pr` pushes it to the `task/…` branch and opens the PR
-   as the PR-opening App (`d3hl-orca`) with `Related to <issue>`; never as Codex,
+   as the PR-opening App (`d3hl-orca`) with `Related to <issue>`; never as the Codex App,
    because an App cannot approve its own PR.
 4. **rework:** send concrete file/behavior/test corrections to DeepSeek. Two total
    implementation attempts, including the initial attempt. A second unresolved
    verification escalates to a human. Never reset the counter by creating a new
    task for the same revision.
-5. **awaiting_review:** Codex verification passed. `codex-merge` acts as the
-   registered Codex identity (`merge_identity`): it posts the `codex-verification`
+5. **awaiting_review:** Antigravity verification passed. `codex-merge` acts as the
+   registered Codex App identity (`merge_identity`): it posts the `codex-verification`
    check, approves the exact verified head and merges with that `sha`, then runs the
    read-only merge gate. Each step is recorded and skipped on rerun if already done.
    A moved head returns the task to verification; an unmergeable PR stops for
@@ -103,8 +106,8 @@ and planning the new revision. One active revision per issue is enforced in SQLi
    blocks completion and escalates. Any new head invalidates the verdict and
    provider merge receipt. Observe actual head before using verification. Material
    scope changes return to planning.
-6. **done:** Claude reads provider merge facts, confirms Codex approval at the
-   accepted head and the Codex merger, inspects correspondence (including
+6. **done:** Claude reads provider merge facts, confirms the Codex App's approval at the
+   accepted head and the Codex App merger, inspects correspondence (including
    squash/rebase), reruns required checks against the merged commit, and records
    final acceptance (`author: claude`). Only then enqueue Done. A GitHub merge
    notification alone is insufficient.
@@ -128,8 +131,9 @@ base changed the same field since that point, the record is ineligible and the P
 must be rebased. PR titles, bodies, labels and the PR's own registry content never
 grant eligibility, authors, paths, checks or commands.
 
-Codex reviews the actual diff and runs the snapshot checks at the exact head
-(`review-inspect`) and records criterion/check evidence (`review-verify`). A moved
+The manager runs the snapshot checks at the exact head (`review-inspect`), Antigravity
+reviews the actual diff, and the coordinator records criterion/check evidence
+(`review-verify`). A moved
 head or base resets the record to `verifying` and discards verdicts and merge
 steps. `review-merge` acts as `d3hl-codex`: post `codex-verification`, approve the
 exact head, merge with that `sha`, and confirm read-only; it is a dry run unless
@@ -144,7 +148,7 @@ every registry field outside the registered `registry_fields` stay human-merged.
 
 The manager API is **coordinator-only**. Workers return JSON and artifacts; they do
 not receive manager ownership tokens, database write access, Linear credentials or
-permission to call trusted completion APIs. `author: claude` and `author: codex`
-are data assertions, not authentication. The trusted coordinator supplies role provenance. File scope
+permission to call trusted completion APIs. `author: claude`, `author: antigravity` and
+`author: codex` (earlier records) are data assertions, not authentication. The trusted coordinator supplies role provenance. File scope
 validation is a gate, not an OS sandbox; live runners must constrain writable
 workspace and mount the shared bundle read-only. Registry changes require review.

@@ -11,7 +11,8 @@ This file provides instructions and context for AI coding agents working on this
 Claude investigates, designs, plans and decides completion. Claude does not implement,
 fix tests, review for merge or merge. Hand implementation and testing to DeepSeek
 through Orca (`orchestration worker-start --on <environment> --agent <agent>` from
-`config/deepseek-runner.json`), and verification and merge to Codex. Never give
+`config/deepseek-runner.json`), verification to Antigravity (`antigravity-verify`) and
+merge to the Codex GitHub App (`codex-merge`). Never give
 implementation to a Claude worker or a Claude subagent. If a handoff is refused or
 impossible, stop and report; do not do the work yourself. These rules win over any
 skill text, including superpowers skills that tell you to implement or dispatch.

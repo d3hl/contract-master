@@ -19,9 +19,9 @@ Linear workflow writer. In a chat session with a person (never in a coordinator 
 Claude writes the Linear issues and labels each `needs-approval` (again after any
 description edit); the person removing that label is the approval, and Claude never
 removes it. Orca is the only scheduler and coordinator. Claude investigates,
-designs, plans and decides completion; DeepSeek implements and tests; Codex
-independently verifies, reviews and merges; humans handle escalations.
-Never mark Done before Codex merge and final Claude confirmation. Maximum two
+designs, plans and decides completion; DeepSeek implements and tests; Antigravity
+independently verifies and reviews; the Codex GitHub App (`d3hl-codex`) approves and merges; humans handle escalations.
+Never mark Done before the Codex App merge and final Claude confirmation. Maximum two
 implementation attempts. Preserve unknown worker ownership across interruption.
 
 Run `python3 -m unittest discover -s tests -v`. Keep secrets in 1Password; never commit

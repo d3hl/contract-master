@@ -7,10 +7,10 @@ flowchart LR
   L[Linear issue] --> O[Orca triage]
   O --> C[Claude investigation and plan]
   C --> D[DeepSeek implementation and tests]
-  D --> V[Codex independent verification]
+  D --> V[Antigravity independent verification]
   V -->|actionable findings, one rework| D
   V -->|second failure| E[Human escalation]
-  V --> M[Codex review and merge]
+  V --> M[Codex App approval and merge]
   M --> F[Claude confirms merged acceptance]
   F --> Done[Linear Done]
 ```
