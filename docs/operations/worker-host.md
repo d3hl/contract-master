@@ -80,8 +80,16 @@ coordinator's own Orca ([coordination doc](orca.md#deepseek-workers-on-the-paire
    and take the `repoId` of the target's clone (the ids above). Never use this machine's id.
 2. On the coordinator's own Orca: `orca orchestration run-create --objective ...`, then
    `task-create --run <run> --spec-file <spec> --retry-request <uuid>`.
-3. Copy the pinned context in: `scp -r <context dir> alma-courier:/srv/orca-context/`. The
-   spec refers to `/srv/orca-context/...`.
+   <!-- coderabbit-ai-generated:v1 -->
+
+   <!-- coderabbit-ai-generated-section:v1:c5b44ac31dcad7bb8a8b7e2dd2b527251c456ab6e9c7e2bf1ec930518887fe6d -->
+
+3. Copy the pinned context with `scp -pr <context dir> alma-courier:/srv/orca-context/`
+   to preserve the digest directory's `0750` mode and the bundle's `0444` mode.
+   On the worker host, confirm the digest directory is `0750 courier:worker` before
+   dispatch. The spec refers to `/srv/orca-context/...`.
+
+   <!-- /coderabbit-ai-generated:v1 -->
 4. `orca orchestration worker-start --task <task> --run <run> --on alma-worker
    --worktree new-top-level --repo id:<repoId> --name <task> --agent opencode2
    --setup skip --retry-request <uuid> --json`, then `worker-read --dispatch <id>`.

@@ -49,7 +49,25 @@ DeepSeek workers run on the rebuildable AlmaLinux VM `alma-worker` (pve-orchenv
    deliberate placeholders, not the live route.
 5. `python3 -m unittest discover -s tests -v` and `doctor` without blockers.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:906ed8b50992c9c77c09f86f57fa5647fc9eb185edc68ff7b2faaa19eb1ba47d -->
+
+## Before merge
+
+On `ntnsg-rh3`, run `orca project setups --environment alma-worker --json`.
+Match the ready Git project rows to all six repositories in
+[the registry](../../config/registry.json). The recorded setup covers three;
+check `d3-corp/cf-mcp-gw`, `d3-corp/action1-dashboard` and
+`d3-corp/corp-integrated-dashboard` as well. For any missing repository, follow
+the [worker host registration procedure](../operations/worker-host.md#layout-on-alma-worker)
+and confirm its server-side `repoId` and worktree base path in the listing.
+Keep automation paused and hold the merge until all six setups are confirmed.
+The contract-master smoke task covers only its own repository.
+
 ## After merge
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 1. Pull `main` in the coordinator checkout; the automation reads the prompt from it.
 2. One small task end to end on `alma-worker`, then re-enable automation `c0e63d16-…`.

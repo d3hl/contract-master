@@ -31,6 +31,7 @@ def build(repo, commit, required, destination, reviewed_commits):
     fingerprint = digest(manifest)
     dest = Path(destination) / fingerprint
     dest.mkdir(parents=True, exist_ok=True)
+    dest.chmod(0o750)
     target = dest / "bundle.json"
     if target.exists():
         if json.loads(target.read_text()) != manifest:
