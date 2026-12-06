@@ -248,5 +248,19 @@
   check before dispatch. Verified with the pinned `84ca586b…80fad8` bundle: worker
   read succeeds, bytes match the coordinator copy, and worker has no write access
   to the file, directory or parent. No worker was launched or automation resumed.
+- 2026-12-06 post-merge pilot (D3S-160, after #95): D3S-173 ran end to end on
+  `alma-worker` (Run `run_6fa92916f23c`; attempt 1 Dispatch `ctx_16b893fb58d6`, Codex
+  rework on one sentence that came from the plan; attempt 2 Dispatch `ctx_6842c78eab87`,
+  Codex pass) and merged as `0bac908` (#96) by `d3hl-codex[bot]`; Claude reran `unit` on
+  the merged commit (196 OK) and the issue is Done.
+- **RH1 stopped 2026-12-06 04:11 UTC.** `d3-worker-orca` on RH1 and the
+  `rh1-d3-tunnel` user unit on RH3 are stopped and disabled (`disable --now`), after
+  all 49 `rh1-d3` workers were exited and released. Unit files, RH1's `~/worker` and
+  `~/.orca-serve`, and the paired environment `rh1-d3` are kept; RH3 port 6792 is now
+  free. The 14-day rollback window ends **2026-12-20**: until then roll back with
+  `sudo systemctl enable --now d3-worker-orca` on RH1 and `systemctl --user enable
+  --now rh1-d3-tunnel` on RH3, then the remaining steps in the
+  [plan](../plans/cutover-alma-worker.md). After it, and only on the owner's word, run
+  plan step 5. Orca reported automation `c0e63d16-…` enabled (`0 12 * * *`) at 04:12 UTC.
 - Local recovery: `.state/linear-audit/HANDOFF.md`, evidence manifest, settings
   screenshots and manager outbox preserve the result through Linear outages.
