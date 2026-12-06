@@ -456,19 +456,21 @@ class Manager:
         if github.human_veto(latest):
             self._merge_step(task_id, token, "stopped", "A human requested changes; escalate")
             raise ContractError("A human requested changes; escalate instead of merging")
+        author = verification["author"]
         if not pull.get("merged"):
             runs = app.check_runs(commit)
             if not any(r["app"]["id"] == app.app_id and r["head_sha"] == commit and r["conclusion"] == "success"
                        for r in runs):
-                summary = "Antigravity verified " + commit + " for " + task_id + ". " + verification["diff_evidence"]
+                summary = (author.capitalize() + " verified " + commit + " for " + task_id + ". "
+                           + verification["diff_evidence"])
                 with self._provider_write(task_id, token, "codex_merge", commit) as (db, current):
                     self._authorize_merge(db, current, app, number, commit)
-                    app.create_check(commit, summary)
+                    app.create_check(commit, summary, author=author)
             self._merge_step(task_id, token, "check", commit)
             if not github.approved_by(latest, identity, commit):
                 with self._provider_write(task_id, token, "codex_merge", commit) as (db, current):
                     self._authorize_merge(db, current, app, number, commit)
-                    app.approve(number, commit, "Independent verification (Antigravity) passed for " + commit)
+                    app.approve(number, commit, github_app.verification_title(author) + " for " + commit)
             self._merge_step(task_id, token, "approved", commit)
             try:
                 with self._provider_write(task_id, token, "codex_merge", commit) as (db, current):

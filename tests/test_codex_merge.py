@@ -61,11 +61,11 @@ class OpenPullRequestTests(WorkflowFixture):
 
 
 class CodexMergeTests(WorkflowFixture):
-    def ready(self, opener=("coordinator", "User")):
+    def ready(self, opener=("coordinator", "User"), author="codex"):
         self.start(); self.implement()
         self.app = FakeApp(opener=opener)
         self.manager.open_pr(self.task_id, self.token, self.app)
-        self.manager.verify(self.task_id, self.token, self.verification())
+        self.manager.verify(self.task_id, self.token, dict(self.verification(), author=author))
 
     def merge(self):
         return self.manager.codex_merge(self.task_id, self.token, self.app, FakeReader(self.app))
@@ -76,14 +76,23 @@ class CodexMergeTests(WorkflowFixture):
         self.assertEqual([w[0] for w in self.app.writes[-3:]], ["check", "approve", "merge"])
         self.assertEqual(writes(self.app, "merge"), [("merge", 1, B)])
         self.assertEqual(receipt["merger"], "codex-bot[bot]")
-        self.assertEqual(self.app.texts[-1], ("approve", "Independent verification (Antigravity) passed for " + B))
-        self.assertTrue(self.app.texts[-2][1].startswith("Antigravity verified " + B + " for " + self.task_id + ". "))
+        self.assertEqual(self.app.texts[-1], ("approve", "Independent verification (Codex) passed for " + B))
+        self.assertTrue(self.app.texts[-2][1].startswith("Codex verified " + B + " for " + self.task_id + ". "))
+        self.assertEqual(self.app.texts[-2][2], "codex")
         task = self.manager.task(self.task_id)
         self.assertEqual(task["merge_steps"], {"check": B, "approved": B, "merged": B})
         evidence = self.completion(confirm=False)
         evidence["pr_url"] = "https://github.com/example/repo/pull/1"
         self.manager.complete(self.task_id, self.token, evidence)
         self.assertEqual(self.manager.task(self.task_id)["phase"], "done")
+
+    def test_antigravity_verification_keeps_its_existing_wording(self):
+        self.ready(author="antigravity")
+        self.merge()
+        check, approval = self.app.texts[-2:]
+        self.assertTrue(check[1].startswith("Antigravity verified " + B + " for " + self.task_id + ". "))
+        self.assertEqual(check[2], "antigravity")
+        self.assertEqual(approval, ("approve", "Independent verification (Antigravity) passed for " + B))
 
     def test_rerun_after_each_crash_point_never_duplicates(self):
         for point in ("approve", "merge"):

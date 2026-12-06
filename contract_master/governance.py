@@ -416,20 +416,21 @@ class Governance:
         if github.human_veto(latest):
             self._mutate(lease, key, head, {"phase": "escalated", "reason": "A human requested changes"})
             raise ContractError("A human requested changes; escalate instead of merging")
+        author = verification["author"]
         runs = app.check_runs(head)
         if not any(run["app"]["id"] == app.app_id and run["head_sha"] == head
                    and run["conclusion"] == "success" for run in runs):
             self._intent(lease, key, head, "check")
-            summary = "Antigravity verified " + head + " for " + key + ". " + verification["diff_evidence"]
+            summary = author.capitalize() + " verified " + head + " for " + key + ". " + verification["diff_evidence"]
             with self._provider_write(lease, key, head, app, number, github_app.base_branch(repo),
                                       read_base_tip, base_sha):
-                app.create_check(head, summary)
+                app.create_check(head, summary, author=author)
         self._step(lease, key, head, "check", head)
         if not github.approved_by(latest, identity, head):
             self._intent(lease, key, head, "approve")
             with self._provider_write(lease, key, head, app, number, github_app.base_branch(repo),
                                       read_base_tip, base_sha):
-                app.approve(number, head, "Independent verification (Antigravity) passed for " + head)
+                app.approve(number, head, github_app.verification_title(author) + " for " + head)
         self._step(lease, key, head, "approved", head)
         self._intent(lease, key, head, "merge")
         try:

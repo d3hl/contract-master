@@ -85,6 +85,7 @@ def run(checkout, prompt_file, schema, output, runner=subprocess.run, paths=None
     if remaining is not None and remaining < MIN_FIVE_HOUR_PERCENT:
         return {"outcome": "deferred",
                 "reason": "Antigravity five-hour quota at " + str(remaining) + "%; verify in the next turn"}
+    schema = Path(schema).resolve()
     argv = ["agy", "--sandbox", "--model", MODEL, "--output-format", "json", "--json-schema", str(schema),
             "--print=" + Path(prompt_file).read_text()]
     try:

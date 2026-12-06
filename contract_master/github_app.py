@@ -30,6 +30,10 @@ OP_TOKEN_FILE = "~/.config/op/contract-master-sa-token"
 CREDENTIAL_HELPER = "!f() { echo username=x-access-token; echo password=$CONTRACT_MASTER_GIT_TOKEN; }; f"
 
 
+def verification_title(author):
+    return "Independent verification (" + author.capitalize() + ") passed"
+
+
 class GitHubWriteError(ProviderError):
     def __init__(self, status, message):
         super().__init__("GitHub write failed (" + str(status) + "): " + message)
@@ -231,10 +235,10 @@ class RepoApp:
         runs = self.call("GET", "/commits/" + commit + "/check-runs?check_name=" + CHECK_NAME)
         return runs.get("check_runs", [])
 
-    def create_check(self, commit, summary):
+    def create_check(self, commit, summary, author="antigravity"):
         return self.call("POST", "/check-runs", {
             "name": CHECK_NAME, "head_sha": commit, "status": "completed", "conclusion": "success",
-            "output": {"title": "Independent verification (Antigravity) passed", "summary": summary}})
+            "output": {"title": verification_title(author), "summary": summary}})
 
     def approve(self, number, commit, body):
         return self.call("POST", "/pulls/" + str(number) + "/reviews",

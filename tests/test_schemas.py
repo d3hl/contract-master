@@ -78,7 +78,6 @@ class SchemaTests(WorkflowFixture):
         # Deliberately stricter than standard JSON Schema minLength.
         with self.assertRaises(ContractError): validate("plan", dict(self.payloads()["plan"], steps=["   "]))
 
-    @unittest.skipIf(jsonschema is None, "jsonschema not installed")
     def test_verifier_author_is_codex_or_antigravity(self):
         payloads = self.payloads()
         for name in ("verification-result", "governance-verification"):
@@ -89,6 +88,7 @@ class SchemaTests(WorkflowFixture):
                 with self.subTest(name=name, author=author), self.assertRaises(ContractError):
                     validate(name, dict(payloads[name], author=author))
 
+    @unittest.skipIf(jsonschema is None, "jsonschema not installed")
     def test_reference_validator_agrees(self):
         for name, payload in self.payloads().items():
             schema = contracts.schema(name)

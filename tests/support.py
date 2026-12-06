@@ -168,10 +168,10 @@ class FakeApp:
     def check_runs(self, commit):
         return [r for r in self.runs if r["head_sha"] == commit]
 
-    def create_check(self, commit, summary):
+    def create_check(self, commit, summary, author="antigravity"):
         self._maybe_fail("create_check")
         self.writes.append(("check", commit))
-        self.texts.append(("check", summary))
+        self.texts.append(("check", summary, author))
         self.runs.append({"app": {"id": self.app_id}, "head_sha": commit, "conclusion": "success"})
 
     def approve(self, number, commit, body):

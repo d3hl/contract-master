@@ -86,6 +86,13 @@ class GitHubAppTests(unittest.TestCase):
         self.assertEqual((check[2]["name"], check[2]["head_sha"]), ("codex-verification", "b" * 40))
         self.assertEqual(check[2]["output"]["title"], "Independent verification (Antigravity) passed")
 
+    def test_legacy_verifier_check_keeps_name_and_credits_codex(self):
+        transport = Transport()
+        app("merge", transport).create_check("b" * 40, "summary", author="codex")
+        check = transport.calls[-1][2]
+        self.assertEqual(check["name"], "codex-verification")
+        self.assertEqual(check["output"]["title"], "Independent verification (Codex) passed")
+
     def test_errors_never_leak_key_or_token(self):
         def failing(method, path, body=None, auth=None):
             if path.endswith("/access_tokens"):

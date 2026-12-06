@@ -73,6 +73,13 @@ class AntigravityVerifyTests(unittest.TestCase):
         self.assertEqual(kwargs["stdin"], antigravity.subprocess.DEVNULL)
         self.assertEqual(kwargs["timeout"], antigravity.TIMEOUT)
 
+    def test_relative_schema_is_resolved_before_changing_checkout(self):
+        runner = FakeRunner()
+        schema = Path("contracts/v1/verification-result.schema.json")
+        antigravity.run(CHECKOUT, self.prompt, schema, self.output, runner=runner, paths=[GOOD_BUS])
+        [argv] = runner.verdict_runs()
+        self.assertEqual(argv[argv.index("--json-schema") + 1], str(schema.resolve()))
+
     def test_no_signed_in_bus_stops_before_any_verdict_run(self):
         runner = FakeRunner(signed_in=())
         with self.assertRaisesRegex(ContractError, "not signed in"):
