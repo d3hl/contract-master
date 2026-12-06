@@ -37,7 +37,7 @@ sudo -u worker /usr/bin/env -C /var/lib/orca-worker -i HOME=/var/lib/orca-worker
 ```
 
 A count above zero means the key is in use; zero means OpenCode will fall back to
-its default model. The check prints model names only, never a key. A probe
+its default model. The check prints only a model count, never a key. A probe
 confirms it when the worker's session reports provider `openrouter`.
 
 ## Sources
