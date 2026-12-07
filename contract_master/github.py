@@ -80,6 +80,19 @@ class GitHub:
         contexts.update((protection.get("required_status_checks") or {}).get("contexts") or [])
         return sorted(contexts)
 
+    def pull_facts(self, repository_url, number):
+        """What GitHub says about one PR: state, merger, closer and head, read-only."""
+        repo = _repo(repository_url)
+        pull = self.api("repos/" + repo + "/pulls/" + str(number))
+        closed_by = None
+        if pull["state"] == "closed":
+            issue = self.api("repos/" + repo + "/issues/" + str(number))
+            closed_by = (issue.get("closed_by") or {}).get("login")
+        return {"state": pull["state"], "merged": bool(pull.get("merged")),
+                "merged_by": (pull.get("merged_by") or {}).get("login"), "closed_by": closed_by,
+                "head_sha": pull["head"]["sha"], "merge_commit_sha": pull.get("merge_commit_sha"),
+                "closed_at": pull.get("closed_at")}
+
     def confirm(self, repository_url, pr_url, accepted_commit, merge_identity):
         """Confirm the Codex App approved and merged the exact accepted head; a human may still veto."""
         if not merge_identity or not merge_identity.get("login") or not merge_identity.get("type"):

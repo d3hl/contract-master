@@ -2,6 +2,7 @@
 import copy
 import json
 import os
+import re
 import time
 import uuid
 from contextlib import contextmanager
@@ -570,6 +571,50 @@ class Manager:
             Store.save(db, task)
             db.execute("DELETE FROM ownership WHERE task=?", (task_id,))
         return self.reconsider()
+
+    def settle_external(self, task_id, token, evidence, reader):
+        """Settle a task whose work a person merged or closed outside the manager, never as Done."""
+        keys = {"task_id", "pr_url", "state", "actor", "head_sha", "reason"}
+        if (not isinstance(evidence, dict) or set(evidence) != keys
+                or not all(isinstance(v, str) and v for v in evidence.values())):
+            raise ContractError("Settlement evidence needs exactly: " + ", ".join(sorted(keys)))
+        if evidence["state"] not in ("merged", "closed") or not re.fullmatch(r"[0-9a-f]{40}", evidence["head_sha"]):
+            raise ContractError("Settlement evidence needs state merged or closed and a full head commit")
+        with self.store.transaction(write=False) as db:
+            task = self._settleable(db, task_id, token, evidence)
+        repo_url = task["policy"]["url"]
+        number = int(evidence["pr_url"].rsplit("/", 1)[1])
+        facts = reader.pull_facts(repo_url, number)
+        if evidence["state"] == "merged":
+            agrees = facts["merged"] and facts["merged_by"] == evidence["actor"]
+        else:
+            agrees = facts["state"] == "closed" and not facts["merged"] and facts["closed_by"] == evidence["actor"]
+        if not agrees or facts["head_sha"] != evidence["head_sha"]:
+            raise ContractError("GitHub does not confirm the settlement evidence")
+        record = {"evidence": evidence, "github": facts}
+        with self.store.transaction() as db:
+            task = self._settleable(db, task_id, token, evidence)
+            task["external_settlement"] = record
+            phases.advance(task, "superseded")
+            Store.save(db, task)
+            db.execute("DELETE FROM ownership WHERE task=?", (task_id,))
+            queue_comment(db, task_id + ":external", task["issue"]["identifier"],
+                          "SETTLED OUTSIDE CONTRACT MASTER\n" + json.dumps(record, indent=2))
+        return record
+
+    def _settleable(self, db, task_id, token, evidence):
+        task = self._owned(db, task_id, token, "settle_external", allow_blocked=True)
+        if evidence["task_id"] != task_id:
+            raise ContractError("Settlement evidence names another task")
+        if task["blocked"] != "Issue is closed":
+            raise ContractError("Only a task whose issue is closed can settle outside the manager")
+        repo = github._repo(task["policy"]["url"])
+        if not re.fullmatch(r"https://github.com/" + re.escape(repo) + r"/pull/[1-9][0-9]*", evidence["pr_url"]):
+            raise ContractError("PR must belong to the registered repository")
+        own = (task.get("pull_request") or {}).get("url")
+        if own and own != evidence["pr_url"]:
+            raise ContractError("Settlement evidence must name the task's own PR")
+        return task
 
     def handoff(self, task_id, token, report):
         validate("handoff", report)

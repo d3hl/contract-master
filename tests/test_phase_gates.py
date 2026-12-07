@@ -24,6 +24,8 @@ ALLOWED = {
     "complete": {"awaiting_review"},
     "release": {"done", "escalated"},
     "supersede": {"planning", "ready", "implementing", "verifying", "rework", "awaiting_review"},
+    # Not implementing: a DeepSeek worker may still run there.
+    "settle_external": {"planning", "ready", "verifying", "rework", "awaiting_review"},
     "handoff": set(PHASES),
     "record_orca_receipt": set(PHASES),
 }
@@ -55,6 +57,9 @@ class PhaseGateTests(WorkflowFixture):
             "complete": lambda: m.complete(tid, tok, self.completion()),
             "release": lambda: m.release(tid, tok, "Orca settlement accepted"),
             "supersede": lambda: m.supersede(tid, tok, "Orca settlement accepted"),
+            "settle_external": lambda: m.settle_external(tid, tok, {
+                "task_id": tid, "pr_url": "https://github.com/example/repo/pull/1", "state": "merged",
+                "actor": "person", "head_sha": B, "reason": "Merged by hand"}, FakeReader(FakeApp())),
             "handoff": lambda: m.handoff(tid, tok, self.handoff()),
             "record_orca_receipt": lambda: m.record_orca_receipt(tid, tok, {
                 "run_id": "run", "orca_task_id": "ot", "dispatch_id": "od", "status": "unverifiable",

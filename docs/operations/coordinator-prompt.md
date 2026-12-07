@@ -108,6 +108,14 @@ commit and record their output as evidence before claiming completion. For a fai
 check or verifier finding, use `superpowers:systematic-debugging` to find the cause
 before writing rework corrections.
 
+A task blocked "Issue is closed" whose PR a person merged or closed by hand, or whose
+work landed in another PR, is settled with `settle-external TASK TOKEN FILE`: Claude
+reads the PR first and writes the evidence (`task_id`, `pr_url`, `state` merged or
+closed, `actor`, `head_sha`, `reason`); the manager checks it against GitHub, refuses
+on any mismatch, and ends the task `superseded` with one comment. It never marks Done
+or writes a Linear status, and it refuses while a DeepSeek worker may run
+(`implementing`).
+
 Serialize all Linear writes through the manager outbox (`flush-one` or `flush`); never
 call Linear write tools or `orca linear` write commands (the guard refuses them). Leave
 issues labelled

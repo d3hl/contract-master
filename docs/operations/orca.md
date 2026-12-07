@@ -314,6 +314,16 @@ stop/abandon/retry; only accepted settlement permits release. Never silently ste
 ownership or close unrelated terminals. Restore the same request with
 `orchestration request-show` and documented `--retry-request` recovery.
 
+A task whose PR was merged or closed outside the Codex App can never pass
+`confirm_merge`, so after its issue closes it comes back as blocked "Issue is closed"
+on every turn. Claude settles it with `settle-external TASK TOKEN FILE` under the turn
+lease, after reading the PR: the evidence names the PR (the task's own PR if it has
+one, otherwise the one where the work landed), merged or closed, who did it and the
+head commit. The manager confirms each fact read-only on GitHub, moves the task to
+`superseded`, releases its ownership and queues one `SETTLED OUTSIDE CONTRACT MASTER`
+comment; never Done and never a status. The next reconcile reports "Revision already
+accounted for".
+
 ## Linear updates and outages
 
 Only `Outbox` calls the Linear workflow transport. Queue items have deterministic
