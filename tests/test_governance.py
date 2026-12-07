@@ -149,6 +149,19 @@ class GovernanceFixture(unittest.TestCase):
         return self.gov.merge(self.lease, KEY, app, FakeReader(app),
                               lambda: app.pulls[1]["base"].get("sha", base))
 
+    def waiting_merge(self, app, base=B, on_sleep=None):
+        clock = {"now": 0.0, "sleeps": 0}
+
+        def sleep(seconds):
+            clock["now"] += seconds
+            clock["sleeps"] += 1
+            if on_sleep:
+                on_sleep(clock["sleeps"])
+
+        return self.gov.merge(self.lease, KEY, app, FakeReader(app),
+                              lambda: app.pulls[1]["base"].get("sha", base),
+                              clock=lambda: clock["now"], sleep=sleep)
+
 
 class IntakeTests(GovernanceFixture):
     def test_eligible_intake_creates_verifying_record(self):
@@ -738,7 +751,7 @@ class VerifyAndMergeTests(GovernanceFixture):
         app.pulls[1] = copy.deepcopy(self.pull)
         with self.assertRaises(ContractError) as caught:
             self.merge(app)
-        self.assertIn("head moved before merge", str(caught.exception))
+        self.assertIn("head moved", str(caught.exception))
         self.assertEqual(app.merge_calls, 1)
         record = self.gov.get(KEY)
         self.assertEqual(record["phase"], "verifying")
@@ -747,12 +760,73 @@ class VerifyAndMergeTests(GovernanceFixture):
 
     def test_409_conflict_without_head_move_escalates(self):
         self.verified()
-        app = self.app()
-        app.fail["merge"] = github_app.GitHubWriteError(409, "conflict")
+
+        class ConflictApp(FakeApp):
+            def merge(self, number, commit, method="squash"):
+                self.pulls[number]["mergeable_state"] = "dirty"
+                raise github_app.GitHubWriteError(409, "conflict")
+
+        app = ConflictApp(login="codex-bot[bot]", app_id=7)
+        app.pulls[1] = copy.deepcopy(self.pull)
         with self.assertRaises(ContractError) as caught:
-            self.merge(app)
+            self.waiting_merge(app)
         self.assertIn("escalate", str(caught.exception))
         self.assertEqual(self.gov.get(KEY)["phase"], "escalated")
+
+    def test_check_race_405_merges_without_escalation(self):
+        self.verified()
+        app = self.app()
+        app.fail["merge"] = github_app.GitHubWriteError(
+            405, "Required status check \"codex-verification\" is expected.")
+        record = self.waiting_merge(app)
+        self.assertEqual(record["phase"], "merged")
+        self.assertEqual(len([write for write in app.writes if write[0] == "merge"]), 1)
+
+    def test_failed_required_check_escalates(self):
+        self.verified()
+        app = self.app()
+        app.pulls[1]["mergeable_state"] = "blocked"
+        app.runs.append({"id": 90, "name": "tests", "head_sha": A, "status": "completed",
+                         "conclusion": "failure", "app": {"id": 1}})
+        with self.assertRaises(ContractError):
+            self.waiting_merge(app)
+        record = self.gov.get(KEY)
+        self.assertEqual(record["phase"], "escalated")
+        self.assertEqual(record["reason"], "Required check failed: tests")
+        self.assertEqual([write for write in app.writes if write[0] == "merge"], [])
+
+    def test_pending_check_waits_without_escalating(self):
+        self.verified()
+        app = self.app()
+        app.pulls[1]["mergeable_state"] = "blocked"
+        app.statuses.append({"context": "ci/legacy", "state": "pending", "sha": A})
+        result = self.waiting_merge(app)
+        self.assertTrue(result["waiting"])
+        record = self.gov.get(KEY)
+        self.assertEqual(record["phase"], "awaiting_merge")
+        self.assertEqual(record["merge_steps"]["waiting"], result["reason"])
+        app.pulls[1]["mergeable_state"] = "clean"
+        record = self.waiting_merge(app)
+        self.assertEqual(record["phase"], "merged")
+        self.assertNotIn("waiting", record["merge_steps"])
+        self.assertEqual(len([write for write in app.writes if write[0] == "approve"]), 1)
+
+    def test_base_move_during_wait_resets(self):
+        self.verified()
+        app = self.app()
+        app.pulls[1]["base"]["sha"] = B
+        app.pulls[1]["mergeable_state"] = "blocked"
+
+        def move(count):
+            if count == 1:
+                app.pulls[1]["base"]["sha"] = C
+
+        with self.assertRaises(ContractError):
+            self.waiting_merge(app, on_sleep=move)
+        record = self.gov.get(KEY)
+        self.assertEqual(record["phase"], "verifying")
+        self.assertIsNone(record["verification"])
+        self.assertEqual([write for write in app.writes if write[0] == "merge"], [])
 
     def test_lease_expiry_inside_github_reads_prevents_all_mutations(self):
         for trigger in ("pull", "reviews", "check_runs"):
@@ -867,13 +941,13 @@ class VerifyAndMergeTests(GovernanceFixture):
         with self.assertRaises(ContractError):
             self.merge(app)
         self.assertEqual(app.writes, [])
-        from contract_master import github_app
         app = self.app()
-        app.fail["merge"] = github_app.GitHubWriteError(405, "Required status check is expected")
+        app.pulls[1]["mergeable_state"] = "dirty"
         with self.assertRaises(ContractError) as caught:
             self.merge(app)
         self.assertIn("escalate", str(caught.exception))
         self.assertEqual(self.gov.get(KEY)["phase"], "escalated")
+        self.assertEqual([write for write in app.writes if write[0] == "merge"], [])
 
     def test_confirm_path_to_done(self):
         record = self.verified()

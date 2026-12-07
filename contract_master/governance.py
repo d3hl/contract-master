@@ -7,7 +7,7 @@ import time
 import urllib.parse
 from contextlib import contextmanager
 
-from . import github, github_app
+from . import github, github_app, merging
 from .contracts import ContractError, ProviderError, digest, safe_path, validate, within
 from .turns import TurnLease
 
@@ -136,6 +136,44 @@ def criteria(changed_files, changes, check_ids):
     if changes:
         values.append("Documentation matches the registry change")
     return sorted(values)
+
+
+class _GovernanceMergeHooks:
+    """Governance record state for the shared merge routine (merging.run)."""
+
+    def __init__(self, engine, lease, key, head, app, number, branch, read_base_tip, base_sha):
+        self.engine, self.lease, self.key, self.head = engine, lease, key, head
+        self.app, self.number, self.branch = app, number, branch
+        self.read_base_tip, self.base_sha = read_base_tip, base_sha
+
+    def guard(self, pull):
+        if (pull.get("head") or {}).get("sha") != self.head:
+            self.engine._reset(self.lease, self.key, self.head)
+            raise ContractError("PR head moved; verify again")
+        if (pull.get("base") or {}).get("ref") != self.branch:
+            self.engine._reset(self.lease, self.key, self.head)
+            raise ContractError("PR target branch moved; scan and verify again")
+        if self.read_base_tip() != self.base_sha:
+            self.engine._reset(self.lease, self.key, self.head)
+            raise ContractError("PR base moved; verify again")
+
+    @contextmanager
+    def authorize(self):
+        with self.engine._provider_write(self.lease, self.key, self.head, self.app, self.number, self.branch,
+                                         self.read_base_tip, self.base_sha):
+            yield
+
+    def intent(self, step):
+        self.engine._intent(self.lease, self.key, self.head, step)
+
+    def step(self, name, value):
+        self.engine._step(self.lease, self.key, self.head, name, value)
+
+    def stop(self, reason):
+        self.engine._mutate(self.lease, self.key, self.head, {"phase": "escalated", "reason": reason})
+
+    def wait(self, reason):
+        self.engine._step(self.lease, self.key, self.head, "waiting", reason)
 
 
 class Governance:
@@ -316,7 +354,10 @@ class Governance:
             record = self._load(db, key)
             if not record or record["head_sha"] != head:
                 raise ContractError("Governance record head moved")
-            record.setdefault("merge_steps", {})[step] = value
+            steps = record.setdefault("merge_steps", {})
+            steps[step] = value
+            if step == "merged":
+                steps.pop("waiting", None)  # an earlier wait was resolved before this merge
             self._save(db, record)
 
     def _intent(self, lease, key, head, step):
@@ -374,8 +415,12 @@ class Governance:
             self._save(db, record)
             return record
 
-    def merge(self, lease, key, app, reader, read_base_tip):
-        """Check, approve and merge the exact verified head as the registered Codex App."""
+    def merge(self, lease, key, app, reader, read_base_tip, clock=time.monotonic, sleep=time.sleep):
+        """Check, approve and merge the exact verified head as the registered Codex App.
+
+        Returns the merged record, or {"waiting": True, "reason": ...} when checks had not
+        settled; the next coordinator turn reruns it.
+        """
         with self.store.transaction() as db:
             self._require(db, lease)
             record = self._load(db, key)
@@ -388,65 +433,16 @@ class Governance:
                 raise ContractError("Passing governance verification of the head is required")
             repo = self.registry["repositories"].get(record["repo"]) or {}
             identity = repo.get("merge_identity")
-            if not identity or app.login != identity["login"]:
-                raise ContractError("Merge App does not match the registered merge identity")
             number, url = record["number"], record["url"]
             repo_url, base_sha = repo.get("url"), record["base_sha"]
-        pull = app.pull(number)
-        merged = bool(pull.get("merged") or pull.get("merged_at"))
-        pull_head = (pull.get("head") or {}).get("sha")
-        if merged:
-            if pull_head != head:
-                self._mutate(lease, key, head, {"phase": "escalated",
-                                                "reason": "PR merged at a head that was not verified"})
-                raise ContractError("PR merged at a head that was not verified")
-            return self._reconcile(lease, key, head, reader, repo_url, url, identity)
-        if pull_head != head:
-            self._reset(lease, key, head)
-            raise ContractError("PR head moved; verify again")
-        if (pull.get("base") or {}).get("ref") != github_app.base_branch(repo):
-            self._reset(lease, key, head)
-            raise ContractError("PR target branch moved; scan and verify again")
-        if read_base_tip() != base_sha:
-            self._reset(lease, key, head)
-            raise ContractError("PR base moved; verify again")
-        if (pull["user"]["login"], pull["user"]["type"]) == (identity["login"], identity["type"]):
-            raise ContractError("The merge App cannot approve a PR it opened")
-        latest = github.latest_reviews(app.reviews(number))
-        if github.human_veto(latest):
-            self._mutate(lease, key, head, {"phase": "escalated", "reason": "A human requested changes"})
-            raise ContractError("A human requested changes; escalate instead of merging")
         author = verification["author"]
-        runs = app.check_runs(head)
-        if not any(run["app"]["id"] == app.app_id and run["head_sha"] == head
-                   and run["conclusion"] == "success" for run in runs):
-            self._intent(lease, key, head, "check")
-            summary = author.capitalize() + " verified " + head + " for " + key + ". " + verification["diff_evidence"]
-            with self._provider_write(lease, key, head, app, number, github_app.base_branch(repo),
-                                      read_base_tip, base_sha):
-                app.create_check(head, summary, author=author)
-        self._step(lease, key, head, "check", head)
-        if not github.approved_by(latest, identity, head):
-            self._intent(lease, key, head, "approve")
-            with self._provider_write(lease, key, head, app, number, github_app.base_branch(repo),
-                                      read_base_tip, base_sha):
-                app.approve(number, head, github_app.verification_title(author) + " for " + head)
-        self._step(lease, key, head, "approved", head)
-        self._intent(lease, key, head, "merge")
-        try:
-            with self._provider_write(lease, key, head, app, number, github_app.base_branch(repo),
-                                      read_base_tip, base_sha):
-                app.merge(number, head)
-        except github_app.GitHubWriteError as exc:
-            if exc.status == 409:
-                latest_pull = app.pull(number)
-                if (latest_pull.get("head") or {}).get("sha") != head:
-                    self._reset(lease, key, head)
-                    raise ContractError("PR head moved before merge; verify again") from None
-            if exc.status not in (405, 409, 422):
-                raise
-            self._mutate(lease, key, head, {"phase": "escalated", "reason": str(exc)})
-            raise ContractError("PR is not mergeable; escalate: " + str(exc)) from None
+        summary = author.capitalize() + " verified " + head + " for " + key + ". " + verification["diff_evidence"]
+        hooks = _GovernanceMergeHooks(self, lease, key, head, app, number, github_app.base_branch(repo),
+                                      read_base_tip, base_sha)
+        result = merging.run(app, reader, hooks, repo_url=repo_url, number=number, head=head,
+                             identity=identity, author=author, summary=summary, clock=clock, sleep=sleep)
+        if result["outcome"] == "waiting":
+            return {"waiting": True, "reason": result["reason"]}
         self._step(lease, key, head, "merged", head)
         return self._reconcile(lease, key, head, reader, repo_url, url, identity)
 
