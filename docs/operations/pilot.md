@@ -20,140 +20,51 @@ not store/provision credentials. It does not assert production eligibility.
 
 ## Activation gates
 
+Each gate keeps its rule and one line of current status. The dated evidence for
+every gate is in [history](history.md#pilot-gate-evidence-to-2026-12-06).
+
 1. Human reviews/merges the bootstrap. Record the reviewed master SHA, create a
    context bundle with `bundle SHA`, verify its digest and required documents.
-   **Done 2026-10-29:** pinned `26e14a8c21f1046abdecdc9bde1bd68b5a3e7259` (PR #21,
-   reviewed and merged by the owner). Bundle digest
-   `9ac1eae1c4e0b8fa89ac5788ecf554812ab9db11aada0524f2cb295b49c5b7eb`: recomputed
-   digest, source commit and the five required documents match `git show` at that
-   commit; file mode 0444. The bundle lives under the ignored `.state/context/`;
-   rebuild it on another host with `bundle <SHA>` and compare the digest.
-2. Verify the configured target base and approved context. The bootstrap now exists
-   at commit `32e4e4630b237cb1a9c442355940bba1eb6a2dae` on `main`/`origin/main`;
-   its presence does not establish human review approval. No executable issue may
-   use a placeholder SHA.
-3. The OpenCode 2.1.4 capability probe passed. Before production, apply the verified
-   target-workspace model configuration, verify actual session model identity,
-   configure runner isolation and approved `op://` references.
-   **Done 2026-10-29:** workers run as Linux user `cm-worker` on a localhost-only
-   Orca server ([worker host](worker-host.md)). An isolated probe (Dispatch
-   `ctx_ac7cba883d03`) confirmed from session metadata OpenRouter
-   `deepseek/deepseek-v4.1-flash-1017`, found every coordinator credential path
-   blocked, and committed `7acb8fb` (checked independently). The worker's only
-   credential is its own OpenRouter login; it needs no `op://` reference. The
-   runner is `enabled: true`; live dispatch still requires `automation_enabled`.
-   **Reopened 2026-11-03:** workers moved to Linux user `d3` on NTNSG-RH1
-   (environment `rh1-d3`). The runner is `enabled: false` until `d3` on that host
-   holds no coordinator credentials and a new probe confirms model identity and
-   blocked credential paths ([worker host](worker-host.md) preconditions).
-   **Done again 2026-11-03:** the `d3` worker server runs in a systemd sandbox (only
-   `~/.orca-serve` and `~/worker` visible, no sudo, no docker socket). Probe Dispatch
-   `ctx_a001868bdc78` confirmed the model and the hidden credential paths
-   ([evidence](runner-verification.md#rh1-d3-probe-2026-11-03)). Runner `enabled: true`.
-   **Moved 2026-12-06 (D3S-160):** workers run as user `worker` on the AlmaLinux worker
-   VM, environment `alma-worker`, which holds no personal credentials. Probe Dispatch
-   `ctx_05bbeaea27f2` confirmed OpenRouter DeepSeek from the VM's own session records and
-   the confinement ([evidence](runner-verification.md#alma-worker-probe-2026-12-06)).
-   `rh1-d3` stays as the rollback for 14 days ([worker host](worker-host.md)).
+   **Status:** done 2026-10-29; reviewed masters `26e14a8` and `b590eb4` are pinned.
+2. Verify the configured target base and approved context. No executable issue may
+   use a placeholder SHA. **Status:** done.
+3. Apply the verified target-workspace model configuration, verify actual session
+   model identity, and configure runner isolation. **Status:** done; workers run as
+   `worker` on `alma-worker` since 2026-12-06 (D3S-160), probe Dispatch
+   `ctx_05bbeaea27f2` ([evidence](runner-verification.md#alma-worker-probe-2026-12-06)).
+   `rh1-d3` is the rollback until 2026-12-20 ([HANDOFF](HANDOFF.md)).
 4. Recheck Linear context completeness and project pagination after any Orca upgrade.
-   Blocking relation direction was verified live on the newly created D3S-99/100 pair
-   and is covered by an adapter test.
-   **Rechecked 2026-10-29 on Orca 1.4.243** (read-only, through the adapter's own
-   code): the project listing returned the same 6 issues with the default limit,
-   unbounded, and paged one at a time (6 pages, issued cursor advanced each time,
-   `partial: false`). Full reads of all 6 passed the completeness checks (comments,
-   children and relations uncapped). Completed issues that Linear auto-archives
-   (for example D3S-100) appear only with `--include-archived`; this is safe because
-   intake only queues open issues and reads dependencies by ID (full read of D3S-100
-   passes). The D3S-99/100 relation no longer exists (Linear confirms), and none of
-   the 60 most recent D3S issues has a blocking relation, so relation direction was
-   not re-observed live. Unknown relation shapes fail closed; re-observe direction on
-   the gate 8 issue if it has a dependency.
-   **Rechecked 2026-11-26 on Orca 1.4.274** (read-only, same adapter code): 5 Linear
-   projects, 29 issues. The default listing and a one-issue-per-page listing returned the
-   same set in every project, each issued cursor advanced and nothing was `partial`; full
-   reads of all 29 passed. A `reconcile` against a copy of the manager database produced
-   44 outcomes, none `retry`, and would have queued nothing.
+   Unknown relation shapes fail closed. **Status:** last rechecked 2026-11-26 on Orca
+   1.4.274; recheck after the next upgrade.
 5. Audit Linear's GitHub/GitLab workflow automations. Disable any merge/PR rule that
    can mark participating issues Done before final Claude confirmation. Use status-neutral `Related to D3S-123`
    associations, and audit branch/title auto-linking as well as closing keywords. Record a settings screenshot
    or admin receipt and date; set `merge_gate_audited` only after verification.
+   **Status:** [audit](linear-status-audit.md) passes as of 2026-10-29; `merge_gate_audited=true`.
 6. Create a dedicated Codex GitHub identity (GitHub App or machine user) with merge
    rights on the target only; keep its credential in 1Password. Require its approval
    in branch protection, record it as `merge_identity` (`login`, `type`) in the
    registry, and confirm no other bot can merge. The adapter requires Codex approval
    on the exact head, including after new commits, and refuses if a human's latest
-   review requests changes. Done: `d3hl-codex` (App 5511451, installation 176202750)
-   is recorded in `merge_identity` and `github_apps.merge`.
-   `d3hl-orca` (App 5516831, installation 176325322) is recorded in `github_apps.pr`.
-   **Live test passed 2026-10-29** in the throwaway repo `d3hl/sandbox`
-   ([PR #1](https://github.com/d3hl/sandbox/pull/1)): opened by `d3hl-orca[bot]` with
-   `Related to SANDBOX-1`; `codex-verification` success from App 5511451 on
-   `60941a7`; `d3hl-codex[bot]` APPROVED `60941a7`; merged by `d3hl-codex[bot]` (Bot),
-   merge commit `eb980c3`; read-only gate confirmed. A second run of both commands
-   made no new PR, review or check. Manager state was a temporary database; no
-   Linear writes.
-   Both App keys now live in the dedicated 1Password vault `contract-master`; the
-   service account can read only that vault (verified 2026-10-29: one vault, two
-   items). A second live run with those references passed the same day
-   ([PR #2](https://github.com/d3hl/sandbox/pull/2): opened by `d3hl-orca[bot]`,
-   `codex-verification` success and APPROVED on `4352260`, merged by
-   `d3hl-codex[bot]` as `2cc428e`); its rerun made no new writes.
-   Branch protection: `contract-master` **stays on phase A** (PR required, `unit`
-   checks from GitHub Actions, push limited to `d3hl-codex` and the owner, admin
-   bypass allowed). Its own PRs are opened by people or Claude, not by the manager,
-   so `codex-merge` never runs on them and a required `codex-verification` would
-   block every merge. Phase B (require `codex-verification` from App 5511451, push
-   only `d3hl-codex`, no bypass) applies to target repositories when they are
-   onboarded, after their first `codex-merge`. Applied on 2026-10-30 to
-   `d3-corp/cf-mcp-gw` and `d3-corp/action1-dashboard` (D3S-109). The governance
-   review path (`review-*` commands) now covers bounded registry/doc PRs; its branch
-   protection stays phase A.
+   review requests changes. **Status:** done. `d3hl-codex` (App 5511451) is
+   `merge_identity` and `github_apps.merge`; `d3hl-orca` (App 5516831) is
+   `github_apps.pr`; both keys are in the 1Password vault `contract-master`, the only
+   vault the service account reads. Branch protection: `contract-master` stays on
+   phase A (its PRs are not opened by the manager, so a required `codex-verification`
+   would block every merge); target repositories move to phase B (require
+   `codex-verification` from App 5511451, push only `d3hl-codex`, no bypass) after
+   their first `codex-merge`. Saved settings are under `.state/branch-protection/`.
 7. Enable only the prepared pilot registry/runner and create **one** Orca scheduled
    automation with the documented `automations create` command. Use the coordinator
    prompt, existing manager workspace and Asia/Singapore timezone. Configure 1Password
    externally; never put secret values into the automation prompt/arguments.
-   **Done 2026-10-29:** pinned reviewed master `b590eb4` (bundle digest
-   `84ca586bee80287de4953ea320ba084c9f3b276002ad457ea39661248380fad8`; the five
-   required documents match `git show`; mode 0444) and set `automation_enabled`.
-   Exactly one scheduler exists for this workspace: the earlier delivery-only
-   automation `dc0657b8-…` was converted rather than adding a second. It had been
-   failing every run since its agent was changed to `openclaude` (not installed);
-   it now uses `claude`, `*/10 * * * *`, Asia/Singapore, the existing manager
-   workspace, fresh sessions, and a prompt that only points to
-   `docs/operations/coordinator-prompt.md`. Its precheck skips a run unless the
-   checkout is a clean `main` and `doctor` reports no blockers. The separate
-   "Daily change review" automation (Codex, read-only report) is not a manager
-   scheduler. Intake now comments only on open issues; settled issues without an
-   automation block are skipped without a comment.
+   **Status:** done; the single scheduler is `c0e63d16-…` (`config/orca-automation.json`).
 8. Create one executable issue using the issue template and real base SHA. Observe
    all ten scenarios with simulated fault injection before widening registration.
-   **Passed 2026-10-30.** [D3S-114](https://linear.app/d3space/issue/D3S-114) (base
-   `35c7ff5`) is **Done** (2026-10-29): planned and Codex-verified in run 105
-   (DeepSeek output `cd7486f`); after the 1Password token-file fix, run 107 opened
-   PR #29 as `d3hl-orca[bot]`, `d3hl-codex[bot]` approved and merged it as `a6bccb7`,
-   and Claude confirmed completion. This observed scenarios 01 (full lifecycle) and
-   05 (restart recovery, run 107 resuming run 105's task) live. Overlapping runs
-   were found and blocked by the precheck run lock.
-   [D3S-115](https://linear.app/d3space/issue/D3S-115) records all ten scenarios at
-   one commit and is **Done** (2026-10-30). Its first scheduled runs (109–131) ran on
-   Codex instead of Claude and could not reach the Orca runtime. A human closed it by
-   hand and then reopened it. Manual run 132 then queued it (base `a6bccb7`), planned
-   it, and ran DeepSeek on `cm-worker` (Dispatch `ctx_1e04d27edf3a`, output
-   `f5540e6`). Codex verified it (5/5 criteria). `d3hl-orca[bot]` opened PR #32 and
-   `d3hl-codex[bot]` approved and merged it as `9b3e141`. Claude reran the checks on
-   the merged commit (all ten scenarios and 86 unit tests pass) and confirmed Done.
-   The result is [failure-scenarios.md](../knowledge/failure-scenarios.md): all ten
-   scenarios fail safe under simulated fault injection; 01 and 05 were also observed
-   live in D3S-114, the other eight are simulation only.
-   Found during this gate (not yet fixed): intake queues a `TRIAGE: Issue is closed`
-   comment for a closed issue that has a complete block; `worker-start` pasted the
-   OpenCode prompt without submitting it (one Enter was needed); `codex exec` must
-   run with stdin closed or it waits forever.
-
-The [completion-automation audit](linear-status-audit.md) **passes** as of
-2026-10-29: D3S PR events (including merge) map to No action, and parent
-auto-close and stale cancellation are disabled. `merge_gate_audited=true`.
+   **Status:** passed 2026-10-30 (D3S-114, D3S-115;
+   [failure-scenarios.md](../knowledge/failure-scenarios.md)). The three findings from
+   this gate are resolved: intake skips closed issues, the unsubmitted OpenCode prompt
+   is handled in the coordinator prompt, and `codex exec` is no longer used.
 
 ## External configuration limits
 
