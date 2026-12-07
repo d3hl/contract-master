@@ -105,5 +105,13 @@ class MemoryModelTests(unittest.TestCase):
                 self.assertIn("not an escalation", text)
 
 
+    def test_runbook_names_settle_external(self):
+        for path in ("docs/operations/coordinator-prompt.md", "docs/operations/orca.md"):
+            with self.subTest(path=path):
+                text = read(path)
+                self.assertIn("settle-external", text)
+                self.assertIn("Issue is closed", text)
+
+
 if __name__ == "__main__":
     unittest.main()

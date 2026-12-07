@@ -41,6 +41,7 @@ COMMANDS = {
     "codex-merge": ("task", "token"),
     "release": SETTLEMENT,
     "supersede": SETTLEMENT,
+    "settle-external": REPORT,
     "bundle": ("commit",),
     "antigravity-verify": ("checkout", "prompt", "schema", "output"),
     "turn-start": (),
@@ -70,7 +71,7 @@ REPORT_METHODS = {
 
 LEASE_COMMANDS = set(REPORT_METHODS) | {
     "intake", "reconcile", "claim", "prepare-dispatch", "observe-head", "confirm-merge",
-    "open-pr", "codex-merge", "release", "supersede", "flush", "flush-one", "recover-not-sent",
+    "open-pr", "codex-merge", "release", "supersede", "settle-external", "flush", "flush-one", "recover-not-sent",
     "export-handoffs",
     "review-refresh", "review-scan", "review-verify", "review-merge", "review-confirm",
 }
@@ -149,6 +150,9 @@ def run(args):
         return manager.release(args.task, args.token, args.settlement_evidence)
     if command == "supersede":
         return manager.supersede(args.task, args.token, args.settlement_evidence)
+    if command == "settle-external":
+        from .github import GitHub
+        return manager.settle_external(args.task, args.token, read(args.file), GitHub())
     if command == "export-handoffs":
         return manager.export_handoffs()
     if command == "reconcile":

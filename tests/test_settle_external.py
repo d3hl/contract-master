@@ -214,5 +214,33 @@ class SettleExternalTests(WorkflowFixture):
         self.assertEqual(self.manager.task(self.task_id)["phase"], "awaiting_review")
 
 
+class CliTests(WorkflowFixture):
+    def test_cli_requires_lease(self):
+        from contract_master.__main__ import LEASE_COMMANDS, parser
+        self.assertIn("settle-external", LEASE_COMMANDS)
+        with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
+            parser().parse_args(["settle-external", "task-x", "token", "evidence.json"])
+
+    def test_cli_settles_with_reader(self):
+        from contract_master.__main__ import parser, run
+        self.start(); self.implement()
+        app = FakeApp()
+        self.manager.open_pr(self.task_id, self.token, app)
+        self.manager.verify(self.task_id, self.token, self.verification())
+        self.manager.intake(dict(self.issue, status="done", updated_at="2026-10-26T00:00:00.000Z"))
+        registry, evidence = self.root / "registry.json", self.root / "evidence.json"
+        registry.write_text(json.dumps(self.registry))
+        evidence.write_text(json.dumps({"task_id": self.task_id, "pr_url": "https://github.com/example/repo/pull/1",
+                                        "state": "merged", "actor": "person", "head_sha": B, "reason": "Merged by hand"}))
+        facts = {"state": "closed", "merged": True, "merged_by": "person", "closed_by": "person", "head_sha": B,
+                 "merge_commit_sha": C, "closed_at": "2026-12-05T10:00:00Z"}
+        args = parser().parse_args(["--registry", str(registry), "--database", str(self.database), "settle-external",
+                                    self.task_id, self.token, str(evidence), "--lease", self.lease])
+        with mock.patch.object(GitHub, "pull_facts", return_value=facts) as read:
+            self.assertEqual(run(args)["github"]["merged_by"], "person")
+        read.assert_called_once_with("https://github.com/example/repo", 1)
+        self.assertEqual(self.manager.task(self.task_id)["phase"], "superseded")
+
+
 if __name__ == "__main__":
     unittest.main()
