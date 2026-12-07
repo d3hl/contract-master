@@ -173,7 +173,7 @@ def github_writes(manager, registry, args):
     if not args.live:
         steps = (["find PR for " + str(task["branch"]), "push output commit if needed", "open PR if missing"]
                  if role == "pr" else ["read PR and reviews", "post " + github_app.CHECK_NAME, "approve exact commit",
-                                       "merge with sha", "confirm-merge"])
+                                       "wait up to 60 s for checks to settle", "merge with sha", "confirm-merge"])
         return {"dry_run": True, "phase": task["phase"], "output_commit": task["output_commit"], "steps": steps,
                 "blockers": github_app.problems(repo)}
     blockers = github_app.problems(repo)
@@ -248,7 +248,7 @@ def review_merge(store, registry, args):
         raise ContractError("Unknown governance record")
     repo = registry["repositories"].get(record["repo"]) or {}
     steps = ["read PR and reviews", "post " + github_app.CHECK_NAME, "approve exact head",
-             "merge with sha", "read-only confirmation"]
+             "wait up to 60 s for checks to settle", "merge with sha", "read-only confirmation"]
     if not args.live:
         return {"dry_run": True, "phase": record["phase"], "head_sha": record["head_sha"],
                 "steps": steps, "blockers": github_app.problems(repo)}
