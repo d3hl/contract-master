@@ -21,11 +21,12 @@ lives in Linear and the manager database.
 
 ## Owner actions
 
-- D3S-160 is In Progress but carries `needs-approval`: approve or close it.
 - Before cancelling the Codex subscription: move or disable the enabled automations
   still on Codex (Docs upkeep `30bb32b9`, Intake desk `8c4e078c` and `10891a78`,
-  Owner briefing `1595e58f`), and update target repositories' `AGENTS.md` wording.
-- corp-integrated-dashboard is still on phase A protection; phase B is the owner's call.
+  OrcaUP `5a884f94`, Owner briefing `1595e58f`, Security check `1136b77f`), and update
+  target repositories' `AGENTS.md` wording.
+- corp-integrated-dashboard is still on phase A protection although `d3hl-codex` has
+  merged there (PR #12, 2026-11-26); phase B is the owner's call.
 
 ## Rollback deadline
 
@@ -35,4 +36,5 @@ lives in Linear and the manager database.
 
 ## Next action
 
-- I-3 Wave 1: merge the D3S-175 and D3S-176 PRs, then D3S-177. Wave 2: D3S-178, then D3S-179.
+- I-3 Wave 1: D3S-175 and D3S-176 are merged (#102, #103); D3S-177 is in progress.
+  Wave 2: D3S-178, then D3S-179.
