@@ -145,12 +145,79 @@ class CodexMergeTests(WorkflowFixture):
         self.app = FakeApp()
         with self.assertRaises(ContractError): self.merge()  # still verifying: phase gate
 
-    def test_unmergeable_pr_stops_for_escalation(self):
+    def waiting_merge(self):
+        clock = {"now": 0.0}
+
+        def sleep(seconds):
+            clock["now"] += seconds
+
+        return self.manager.codex_merge(self.task_id, self.token, self.app, FakeReader(self.app),
+                                        clock=lambda: clock["now"], sleep=sleep)
+
+    def test_check_race_405_merges_without_escalation(self):
         self.ready()
-        self.app.fail["merge"] = github_app.GitHubWriteError(405, "Required status check is expected")
-        with self.assertRaises(ContractError) as caught: self.merge()
+        self.app.fail["merge"] = github_app.GitHubWriteError(
+            405, "Required status check \"codex-verification\" is expected.")
+        receipt = self.waiting_merge()
+        self.assertEqual(receipt["merger"], "codex-bot[bot]")
+        steps = self.manager.task(self.task_id)["merge_steps"]
+        self.assertEqual(steps, {"check": B, "approved": B, "merged": B})
+
+    def test_failed_required_check_stops(self):
+        self.ready()
+        self.app.pulls[1]["mergeable_state"] = "blocked"
+        self.app.runs.append({"id": 90, "name": "tests", "head_sha": B, "status": "completed",
+                              "conclusion": "failure", "app": {"id": 1}})
+        with self.assertRaises(ContractError) as caught: self.waiting_merge()
         self.assertIn("escalate", str(caught.exception))
-        self.assertIn("405", self.manager.task(self.task_id)["merge_steps"]["stopped"])
+        task = self.manager.task(self.task_id)
+        self.assertEqual(task["merge_steps"]["stopped"], "Required check failed: tests")
+        self.assertEqual(task["phase"], "awaiting_review")
+        self.assertEqual(writes(self.app, "merge"), [])
+
+    def test_status_only_failure_stops(self):
+        self.ready()
+        self.app.pulls[1]["mergeable_state"] = "blocked"
+        self.app.statuses.append({"context": "ci/legacy", "state": "failure", "sha": B})
+        with self.assertRaises(ContractError): self.waiting_merge()
+        self.assertEqual(self.manager.task(self.task_id)["merge_steps"]["stopped"],
+                         "Required check failed: ci/legacy")
+
+    def test_pending_check_waits_then_next_call_merges(self):
+        self.ready()
+        self.app.pulls[1]["mergeable_state"] = "blocked"
+        self.app.statuses.append({"context": "ci/legacy", "state": "pending", "sha": B})
+        result = self.waiting_merge()
+        self.assertTrue(result["waiting"])
+        self.assertIn("ci/legacy", result["reason"])
+        task = self.manager.task(self.task_id)
+        self.assertEqual(task["phase"], "awaiting_review")
+        self.assertEqual(task["merge_steps"]["waiting"], result["reason"])
+        self.assertNotIn("stopped", task["merge_steps"])
+        self.app.pulls[1]["mergeable_state"] = "clean"
+        self.waiting_merge()
+        self.assertEqual(self.manager.task(self.task_id)["merge_steps"], {"check": B, "approved": B, "merged": B})
+        self.assertEqual(len(writes(self.app, "check")), 1)
+        self.assertEqual(len(writes(self.app, "approve")), 1)
+
+    def test_merged_at_unverified_head_stops(self):
+        self.ready()
+        self.app.pulls[1].update(merged=True, state="closed")
+        self.app.pulls[1]["head"]["sha"] = C
+        with self.assertRaises(ContractError) as caught: self.merge()
+        self.assertIn("not verified", str(caught.exception))
+        task = self.manager.task(self.task_id)
+        self.assertEqual(task["merge_steps"]["stopped"], "PR merged at a head that was not verified")
+        self.assertEqual(task["output_commit"], B)
+        self.assertEqual(writes(self.app, "check"), [])
+
+    def test_observe_head_clears_merge_steps(self):
+        self.ready()
+        self.app.pulls[1]["mergeable_state"] = "blocked"
+        self.waiting_merge()
+        self.assertIn("waiting", self.manager.task(self.task_id)["merge_steps"])
+        self.manager.observe_head(self.task_id, self.token, C)
+        self.assertEqual(self.manager.task(self.task_id)["merge_steps"], {})
 
     def test_revision_during_provider_read_blocks_approval_and_merge(self):
         self.ready()
