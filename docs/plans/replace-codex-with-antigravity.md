@@ -100,6 +100,9 @@ taken as the prompt.
   replay.
 - **CodeRabbit wait for tasks:** after `open-pr`, wait up to 10 minutes for a
   CodeRabbit review on the exact head, then verify with or without it.
+  *Replaced 2026-12-08 (D3S-181):* the wait is now up to 20 minutes and ends early
+  on a review or a failed or skipped notice; the current rule is in
+  [orca.md](../operations/orca.md), "Independent verification".
 - **Wording on GitHub:** the App's approval and check text change from "Codex
   verification passed" to "Independent verification (Antigravity) passed"; the check
   name `codex-verification` stays.

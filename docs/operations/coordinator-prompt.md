@@ -88,7 +88,9 @@ pasted but not submitted, send exactly one Enter and confirm it started.
 Verify independently with Antigravity, following "Independent verification" in the
 Orca coordination doc: once the implementation result is recorded, run `open-pr` so
 CodeRabbit reviews the exact head; run `inspect-checkout` in a clean checkout of the
-exact output commit outside the temp directory; wait up to 10 minutes for CodeRabbit;
+exact output commit outside the temp directory; wait up to 20 minutes for CodeRabbit
+on that head, stopping early at its review or a "Review failed" or "Review skipped"
+notice (no review: pass `none` and say why in HANDOFF);
 fill in `docs/operations/verifier-prompt.md` with the manager's check results and
 CodeRabbit's unresolved comments as data; run `antigravity-verify`; submit a `verdict`
 with `verify`. On `deferred` (quota), record HANDOFF and leave the task in
