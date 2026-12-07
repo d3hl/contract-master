@@ -166,6 +166,7 @@ class CodexMergeTests(WorkflowFixture):
     def test_failed_required_check_stops(self):
         self.ready()
         self.app.pulls[1]["mergeable_state"] = "blocked"
+        self.app.required = ["tests"]
         self.app.runs.append({"id": 90, "name": "tests", "head_sha": B, "status": "completed",
                               "conclusion": "failure", "app": {"id": 1}})
         with self.assertRaises(ContractError) as caught: self.waiting_merge()
@@ -178,6 +179,7 @@ class CodexMergeTests(WorkflowFixture):
     def test_status_only_failure_stops(self):
         self.ready()
         self.app.pulls[1]["mergeable_state"] = "blocked"
+        self.app.required = ["ci/legacy"]
         self.app.statuses.append({"context": "ci/legacy", "state": "failure", "sha": B})
         with self.assertRaises(ContractError): self.waiting_merge()
         self.assertEqual(self.manager.task(self.task_id)["merge_steps"]["stopped"],
@@ -199,6 +201,23 @@ class CodexMergeTests(WorkflowFixture):
         self.assertEqual(self.manager.task(self.task_id)["merge_steps"], {"check": B, "approved": B, "merged": B})
         self.assertEqual(len(writes(self.app, "check")), 1)
         self.assertEqual(len(writes(self.app, "approve")), 1)
+
+    def test_refusal_then_head_move_returns_task_to_verification(self):
+        self.ready()
+        calls = []
+
+        def refuse(number, commit, method="squash"):
+            calls.append(commit)
+            if len(calls) == 2:
+                self.app.pulls[1]["head"]["sha"] = C
+                raise github_app.GitHubWriteError(409, "Head branch was modified")
+            raise github_app.GitHubWriteError(405, "Required status check is expected")
+
+        self.app.merge = refuse
+        with self.assertRaises(ContractError): self.waiting_merge()
+        task = self.manager.task(self.task_id)
+        self.assertEqual((task["phase"], task["output_commit"]), ("verifying", C))
+        self.assertNotIn("stopped", task["merge_steps"])
 
     def test_merged_at_unverified_head_stops(self):
         self.ready()

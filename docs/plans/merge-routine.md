@@ -70,10 +70,17 @@ Clock and sleep are injectable.
 | `dirty`, `behind`, draft, or an unknown value | **stopped** (unmergeable) |
 | `blocked` or `unknown` | Poll again until the deadline |
 
-At the deadline, still blocked: if nothing is pending and a check run or status
-has failed, **stopped** (failed check, the `#70` case); otherwise **waiting**.
-A failure seen while something is still pending only waits, so an optional failure
-next to a pending required check never escalates.
+At the deadline, still blocked: if a **required** check run or status has failed,
+**stopped** (the `#70` case); otherwise **waiting**. Required contexts are the union
+of the base branch's rulesets (`rules/branches/<branch>`) and classic branch
+protection (`branches/<branch>`); `contract-master` uses both, `pve-orchenv` only the
+latter (read 2026-12-07). An optional failure never escalates, and unknown required
+contexts only wait. (Changed after the final Codex review, which found the first
+rule could escalate an optional failure while a required check had not reported.)
+
+The deadline starts when the run starts. After a 405, 409 or 422 the routine sleeps
+one poll and reads again before anything else, so a moved head reaches the path's
+reset; a second refusal while the PR still reads mergeable stops.
 
 A 405, 409 or 422 from the merge is never retried on its code alone: the routine
 re-reads (step 1, 2, preflight table). Merged at the head: confirm. Head moved:

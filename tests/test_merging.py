@@ -55,6 +55,25 @@ class ChecksReaderTests(unittest.TestCase):
             GitHub().checks("https://example.com/repo", B)
 
 
+class RequiredChecksReaderTests(unittest.TestCase):
+    def read(self, rules, branch):
+        def api(path):
+            return rules if "/rules/branches/" in path else branch
+        with mock.patch.object(GitHub, "api", staticmethod(api)):
+            return GitHub().required_checks(REPO, "main")
+
+    def test_union_of_rulesets_and_branch_protection(self):
+        rules = [{"type": "deletion"},
+                 {"type": "required_status_checks", "parameters": {"required_status_checks": [
+                     {"context": "unit (3.9)", "integration_id": 1}, {"context": "codex-verification"}]}}]
+        branch = {"protected": True, "protection": {"required_status_checks": {
+            "contexts": ["unit (3.9)", "lint"]}}}
+        self.assertEqual(self.read(rules, branch), ["codex-verification", "lint", "unit (3.9)"])
+
+    def test_unprotected_branch_has_none(self):
+        self.assertEqual(self.read([], {"protected": False}), [])
+
+
 class FakeDoubleTests(unittest.TestCase):
     def test_fake_reader_reads_runs_and_statuses_on_the_commit(self):
         app = FakeApp()
@@ -83,6 +102,8 @@ class Hooks:
 
     def guard(self, pull):
         self.calls.append(("guard", pull["head"]["sha"]))
+        if pull["head"]["sha"] != B:  # both real paths reset and raise on a moved head
+            raise ContractError("PR head moved; verify again")
 
     @contextmanager
     def authorize(self):
@@ -161,6 +182,7 @@ class RunTests(unittest.TestCase):
 
     def test_blocked_with_a_failed_check_stops_at_the_deadline(self):
         self.set_state("blocked")
+        self.app.required = ["tests"]
         self.app.runs.append(run(90, "tests", conclusion="failure"))
         with self.assertRaises(ContractError) as caught:
             self.run_merge()
@@ -169,6 +191,56 @@ class RunTests(unittest.TestCase):
         self.assertEqual(self.merges(), [])
         self.assertGreaterEqual(self.now, 60)
         self.assertLessEqual(self.now, 65)
+
+    def test_optional_failure_with_a_required_check_not_reported_waits(self):
+        self.set_state("blocked")
+        self.app.required = ["tests"]
+        self.app.runs.append(run(90, "lint", conclusion="failure"))
+        self.assertEqual(self.run_merge()["outcome"], "waiting")
+        self.assertEqual(self.hooks.recorded("stop"), [])
+
+    def test_required_failure_stops_even_with_an_optional_check_pending(self):
+        self.set_state("blocked")
+        self.app.required = ["tests"]
+        self.app.runs.append(run(90, "tests", conclusion="failure"))
+        self.app.runs.append(run(91, "slow-optional", status="queued", conclusion=None))
+        with self.assertRaises(ContractError):
+            self.run_merge()
+        self.assertEqual(self.hooks.recorded("stop"), ["Required check failed: tests"])
+
+    def test_unknown_required_checks_never_escalate(self):
+        self.set_state("blocked")
+        self.app.runs.append(run(90, "tests", conclusion="failure"))
+        self.assertEqual(self.run_merge()["outcome"], "waiting")
+
+    def test_deadline_starts_when_the_run_starts(self):
+        self.set_state("blocked")
+        original = self.app.approve
+
+        def slow_approve(number, commit, body):
+            self.now += 58
+            original(number, commit, body)
+
+        self.app.approve = slow_approve
+        self.assertEqual(self.run_merge()["outcome"], "waiting")
+        self.assertLessEqual(self.now, 60)
+
+    def test_refusal_then_head_move_reaches_the_guard(self):
+        calls = []
+
+        def refuse(number, commit, method="squash"):
+            calls.append(commit)
+            if len(calls) == 2:
+                self.app.pulls[1]["head"]["sha"] = C
+                raise github_app.GitHubWriteError(409, "Head branch was modified")
+            raise github_app.GitHubWriteError(405, "Required status check is expected")
+
+        self.app.merge = refuse
+        with self.assertRaises(ContractError):
+            self.run_merge()
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(self.hooks.recorded("guard")[-1], C)
+        self.assertEqual(self.hooks.recorded("stop"), [])
 
     def test_failed_and_pending_checks_wait(self):
         self.set_state("blocked")

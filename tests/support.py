@@ -134,6 +134,7 @@ class FakeApp:
         self.login, self.app_id, self.opener = login, app_id, opener
         self.pulls, self.review_list, self.runs, self.writes = {}, [], [], []
         self.statuses = []  # commit statuses: {"context", "state", "sha"}
+        self.required = []  # required status-check contexts on the base branch
         self.texts = []  # (kind, text) sent to GitHub, kept apart from writes
         self.fail = {}
 
@@ -205,6 +206,9 @@ class FakeReader:
             raise ContractError("not merged")
         return {"accepted_commit": commit, "merged_commit": C, "reviewer": identity["login"],
                 "merger": identity["login"], "pr_url": url, "evidence": "Fake read-only gate"}
+
+    def required_checks(self, repo, branch):
+        return sorted(self.app.required)
 
     def checks(self, repo, commit):
         from contract_master.github import summarize_checks

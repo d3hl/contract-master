@@ -786,6 +786,7 @@ class VerifyAndMergeTests(GovernanceFixture):
         self.verified()
         app = self.app()
         app.pulls[1]["mergeable_state"] = "blocked"
+        app.required = ["tests"]
         app.runs.append({"id": 90, "name": "tests", "head_sha": A, "status": "completed",
                          "conclusion": "failure", "app": {"id": 1}})
         with self.assertRaises(ContractError):
@@ -810,6 +811,25 @@ class VerifyAndMergeTests(GovernanceFixture):
         self.assertEqual(record["phase"], "merged")
         self.assertNotIn("waiting", record["merge_steps"])
         self.assertEqual(len([write for write in app.writes if write[0] == "approve"]), 1)
+
+    def test_refusal_then_head_move_resets_instead_of_escalating(self):
+        self.verified()
+        app = self.app()
+        calls = []
+
+        def refuse(number, commit, method="squash"):
+            calls.append(commit)
+            if len(calls) == 2:
+                app.pulls[1]["head"]["sha"] = C
+                raise github_app.GitHubWriteError(409, "Head branch was modified")
+            raise github_app.GitHubWriteError(405, "Required status check is expected")
+
+        app.merge = refuse
+        with self.assertRaises(ContractError):
+            self.waiting_merge(app)
+        record = self.gov.get(KEY)
+        self.assertEqual(record["phase"], "verifying")
+        self.assertIsNone(record["verification"])
 
     def test_base_move_during_wait_resets(self):
         self.verified()

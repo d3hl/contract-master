@@ -69,6 +69,17 @@ class GitHub:
         statuses = self.api(endpoint + "/status?per_page=100")["statuses"]
         return summarize_checks(runs, statuses)
 
+    def required_checks(self, repository_url, branch):
+        """Required status-check contexts of a branch: rulesets plus classic branch protection."""
+        repo = "repos/" + _repo(repository_url)
+        contexts = set()
+        for rule in self.api(repo + "/rules/branches/" + branch):
+            if rule.get("type") == "required_status_checks":
+                contexts.update(c["context"] for c in rule["parameters"]["required_status_checks"])
+        protection = self.api(repo + "/branches/" + branch).get("protection") or {}
+        contexts.update((protection.get("required_status_checks") or {}).get("contexts") or [])
+        return sorted(contexts)
+
     def confirm(self, repository_url, pr_url, accepted_commit, merge_identity):
         """Confirm the Codex App approved and merged the exact accepted head; a human may still veto."""
         if not merge_identity or not merge_identity.get("login") or not merge_identity.get("type"):

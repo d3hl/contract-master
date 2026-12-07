@@ -51,6 +51,7 @@ def _latest_reviews(app, hooks, number):
 def run(app, reader, hooks, *, repo_url, number, head, identity, author, summary,
         clock=time.monotonic, sleep=time.sleep):
     """Return {"outcome": "merged"} or {"outcome": "waiting", "reason": ...}; raise on any stop."""
+    deadline = clock() + WAIT_SECONDS  # one bound for the whole run, reads and writes included
     if not identity or app.login != identity.get("login"):
         raise ContractError("Merge App does not match the registered merge identity")
     pull = _read(app, hooks, number, head)
@@ -70,12 +71,11 @@ def run(app, reader, hooks, *, repo_url, number, head, identity, author, summary
         with hooks.authorize():
             app.approve(number, head, github_app.verification_title(author) + " for " + head)
     hooks.step("approved", head)
-    return _merge(app, reader, hooks, repo_url, number, head, clock, sleep)
+    return _merge(app, reader, hooks, repo_url, number, head, clock, sleep, deadline)
 
 
-def _merge(app, reader, hooks, repo_url, number, head, clock, sleep):
-    deadline = clock() + WAIT_SECONDS
-    refused = False
+def _merge(app, reader, hooks, repo_url, number, head, clock, sleep, deadline):
+    refusals, refusal = 0, ""
     while True:
         pull = _read(app, hooks, number, head)
         if pull is None:
@@ -87,6 +87,8 @@ def _merge(app, reader, hooks, repo_url, number, head, clock, sleep):
         if state not in MERGEABLE + SETTLING:
             _stop(hooks, "PR is not mergeable (" + state + ")")
         if state in MERGEABLE:
+            if refusals >= 2:  # refused again although a fresh read still shows it mergeable
+                _stop(hooks, "PR is not mergeable: " + refusal)
             hooks.intent("merge")
             try:
                 with hooks.authorize():
@@ -95,16 +97,20 @@ def _merge(app, reader, hooks, repo_url, number, head, clock, sleep):
             except github_app.GitHubWriteError as exc:
                 if exc.status not in REFUSALS:
                     raise
-                if refused:
-                    _stop(hooks, "PR is not mergeable: " + str(exc))
-                refused = True  # retried once, after a fresh read shows it mergeable
-        elif clock() >= deadline:
+                # Never retried on the code alone: the next read decides (moved head, merged,
+                # still settling); a second refusal while mergeable stops.
+                refusals, refusal = refusals + 1, str(exc)
+            sleep(POLL_SECONDS)
+            continue
+        if clock() >= deadline:
             checks = reader.checks(repo_url, head)
-            if state == "blocked" and checks["failed"] and not checks["pending"]:
-                _stop(hooks, "Required check failed: " + ", ".join(checks["failed"]))
+            required = reader.required_checks(repo_url, (pull.get("base") or {}).get("ref"))
+            failed = sorted(set(checks["failed"]) & set(required))
+            if state == "blocked" and failed:
+                _stop(hooks, "Required check failed: " + ", ".join(failed))
             reason = ("Checks did not settle within " + str(WAIT_SECONDS) + " s (" + state
                       + "; pending: " + (", ".join(checks["pending"]) or "none")
                       + "; failed: " + (", ".join(checks["failed"]) or "none") + "); retry next turn")
             hooks.wait(reason)
             return {"outcome": "waiting", "reason": reason}
-        sleep(POLL_SECONDS)
+        sleep(min(POLL_SECONDS, deadline - clock()))
