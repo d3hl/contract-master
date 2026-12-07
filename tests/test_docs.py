@@ -1,3 +1,4 @@
+import json
 import unittest
 
 from contract_master.contracts import ROOT
@@ -75,6 +76,26 @@ class HandoffDocsTests(unittest.TestCase):
     def test_coordinator_prompt_forbids_the_local_turn_log(self):
         prompt = read("docs/operations/coordinator-prompt.md")
         self.assertIn("Do not write `.state/coordinator-turn-HANDOFF.md`", prompt)
+
+
+class MemoryModelTests(unittest.TestCase):
+    def test_settings_turn_off_mem0_and_auto_memory(self):
+        settings = json.loads(read(".claude/settings.json"))
+        self.assertIs(settings["enabledPlugins"]["mem0@mem0-plugins"], False)
+        self.assertIs(settings["autoMemoryEnabled"], False)
+        self.assertIn("PreToolUse", settings["hooks"])
+
+    def test_context_policy_names_a_store_for_each_kind(self):
+        text = read("docs/policies/context-and-security.md")
+        self.assertIn("## Memory stores", text)
+        for store in ("Manager database", "Linear", "Beads issues", "bd remember", "Mem0", "MEMORY.md"):
+            with self.subTest(store=store):
+                self.assertIn(store, text)
+
+    def test_runbook_checks_every_check_suite_before_live_merge(self):
+        prompt = read("docs/operations/coordinator-prompt.md")
+        self.assertIn("every check suite", prompt)
+        self.assertIn("review-merge --live", prompt)
 
 
 if __name__ == "__main__":
