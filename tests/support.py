@@ -207,6 +207,13 @@ class FakeReader:
         return {"accepted_commit": commit, "merged_commit": C, "reviewer": identity["login"],
                 "merger": identity["login"], "pr_url": url, "evidence": "Fake read-only gate"}
 
+    def pull_facts(self, repo, number):
+        pull = self.app.pulls[number]
+        return {"state": pull["state"], "merged": bool(pull["merged"]),
+                "merged_by": (pull.get("merged_by") or {}).get("login"), "closed_by": pull.get("closed_by"),
+                "head_sha": pull["head"]["sha"], "merge_commit_sha": pull.get("merge_commit_sha"),
+                "closed_at": pull.get("closed_at")}
+
     def required_checks(self, repo, branch):
         return sorted(self.app.required)
 
