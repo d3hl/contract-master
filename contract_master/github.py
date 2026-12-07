@@ -23,6 +23,31 @@ def human_veto(latest):
     return any(r["user"]["type"] == "User" and r["state"] == "CHANGES_REQUESTED" for r in latest.values())
 
 
+FAILED_CONCLUSIONS = ("failure", "cancelled", "timed_out", "action_required", "startup_failure")
+FAILED_STATES = ("failure", "error")
+
+
+def _repo(repository_url):
+    repo = re.fullmatch(r"https://github.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?", repository_url)
+    if not repo:
+        raise ContractError("Only registered GitHub repositories supported by this adapter")
+    return repo[1]
+
+
+def summarize_checks(runs, statuses):
+    """Pending and failed names: latest check run per name, latest commit status per context."""
+    latest = {}
+    for run in runs:
+        if run["name"] not in latest or run["id"] > latest[run["name"]]["id"]:
+            latest[run["name"]] = run
+    pending = [name for name, run in latest.items() if run["status"] != "completed"]
+    failed = [name for name, run in latest.items()
+              if run["status"] == "completed" and run["conclusion"] in FAILED_CONCLUSIONS]
+    pending += [s["context"] for s in statuses if s["state"] == "pending"]
+    failed += [s["context"] for s in statuses if s["state"] in FAILED_STATES]
+    return {"pending": sorted(pending), "failed": sorted(failed)}
+
+
 class GitHub:
     @staticmethod
     def api(path):
@@ -30,6 +55,30 @@ class GitHub:
         if run.returncode:
             raise ProviderError("GitHub read failed; preserve review state")
         return json.loads(run.stdout)
+
+    def checks(self, repository_url, commit):
+        """Every check run and commit status on the exact commit, read-only."""
+        endpoint = "repos/" + _repo(repository_url) + "/commits/" + commit
+        runs, page = [], 1
+        while True:
+            batch = self.api(endpoint + "/check-runs?per_page=100&page=" + str(page))["check_runs"]
+            runs.extend(batch)
+            if len(batch) < 100:
+                break
+            page += 1
+        statuses = self.api(endpoint + "/status?per_page=100")["statuses"]
+        return summarize_checks(runs, statuses)
+
+    def required_checks(self, repository_url, branch):
+        """Required status-check contexts of a branch: rulesets plus classic branch protection."""
+        repo = "repos/" + _repo(repository_url)
+        contexts = set()
+        for rule in self.api(repo + "/rules/branches/" + branch):
+            if rule.get("type") == "required_status_checks":
+                contexts.update(c["context"] for c in rule["parameters"]["required_status_checks"])
+        protection = self.api(repo + "/branches/" + branch).get("protection") or {}
+        contexts.update((protection.get("required_status_checks") or {}).get("contexts") or [])
+        return sorted(contexts)
 
     def confirm(self, repository_url, pr_url, accepted_commit, merge_identity):
         """Confirm the Codex App approved and merged the exact accepted head; a human may still veto."""

@@ -230,6 +230,17 @@ checks, approves and merges, and does not depend on a Codex subscription.
    and not an escalation. A "not signed in" error: escalate to the owner, who signs in
    with `agy` in an Orca terminal; never start a browser sign-in inside a turn.
 
+After a passing verdict, `codex-merge` and `review-merge --live` run one shared routine
+(`contract_master/merging.py`): post `codex-verification`, approve the exact head,
+then merge with that `sha`. GitHub can refuse a merge for a few seconds after the
+check is posted (405 "Required status check ... is expected", D3S-166/167), so the
+routine reads the PR again and waits up to 60 s for it to settle. A failed required
+check (required by the base branch's rulesets or protection) or an unmergeable PR
+still stops for escalation; an optional failure does not. Checks still pending after
+60 s return `{"waiting": true, "reason": ...}`: not an escalation; record it in
+HANDOFF and rerun the merge next turn. A rerun skips the check and approval GitHub
+already has.
+
 Never run `agy` directly in a turn and never with `--dangerously-skip-permissions`.
 One XHigh verification costs about 2-3% of the weekly Gemini quota; Ops watch and PR
 desk run on Antigravity too and share it (`agy usage` shows both limits).

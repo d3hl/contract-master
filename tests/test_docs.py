@@ -97,6 +97,13 @@ class MemoryModelTests(unittest.TestCase):
         self.assertIn("every check suite", prompt)
         self.assertIn("review-merge --live", prompt)
 
+    def test_runbook_treats_a_waiting_merge_as_a_rerun_not_an_escalation(self):
+        for path in ("docs/operations/coordinator-prompt.md", "docs/operations/orca.md"):
+            with self.subTest(path=path):
+                text = read(path)
+                self.assertIn('"waiting": true', text)
+                self.assertIn("not an escalation", text)
+
 
 if __name__ == "__main__":
     unittest.main()

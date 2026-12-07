@@ -133,6 +133,8 @@ class FakeApp:
     def __init__(self, login=CODEX_LOGIN, app_id=7, opener=("coordinator", "User")):
         self.login, self.app_id, self.opener = login, app_id, opener
         self.pulls, self.review_list, self.runs, self.writes = {}, [], [], []
+        self.statuses = []  # commit statuses: {"context", "state", "sha"}
+        self.required = []  # required status-check contexts on the base branch
         self.texts = []  # (kind, text) sent to GitHub, kept apart from writes
         self.fail = {}
 
@@ -160,7 +162,9 @@ class FakeApp:
         return self.pulls[number]
 
     def pull(self, number):
-        return dict(self.pulls[number])
+        pull = dict(self.pulls[number])
+        pull.setdefault("mergeable_state", "clean")
+        return pull
 
     def reviews(self, number):
         return list(self.review_list)
@@ -172,7 +176,8 @@ class FakeApp:
         self._maybe_fail("create_check")
         self.writes.append(("check", commit))
         self.texts.append(("check", summary, author))
-        self.runs.append({"app": {"id": self.app_id}, "head_sha": commit, "conclusion": "success"})
+        self.runs.append({"id": len(self.runs) + 1, "name": "codex-verification", "app": {"id": self.app_id},
+                          "head_sha": commit, "status": "completed", "conclusion": "success"})
 
     def approve(self, number, commit, body):
         self._maybe_fail("approve")
@@ -201,3 +206,11 @@ class FakeReader:
             raise ContractError("not merged")
         return {"accepted_commit": commit, "merged_commit": C, "reviewer": identity["login"],
                 "merger": identity["login"], "pr_url": url, "evidence": "Fake read-only gate"}
+
+    def required_checks(self, repo, branch):
+        return sorted(self.app.required)
+
+    def checks(self, repo, commit):
+        from contract_master.github import summarize_checks
+        return summarize_checks([r for r in self.app.runs if r["head_sha"] == commit],
+                                [s for s in self.app.statuses if s["sha"] == commit])

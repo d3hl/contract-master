@@ -2,10 +2,11 @@
 import copy
 import json
 import os
+import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from . import context, github, github_app, phases
+from . import context, github, github_app, merging, phases
 from .contracts import ContractError, digest, safe_path, validate, within
 from .store import Store
 
@@ -81,6 +82,40 @@ class _HeadMoved(ContractError):
     def __init__(self, commit):
         self.commit = commit
         super().__init__("PR head moved; verify the new head")
+
+
+
+class _TaskMergeHooks:
+    """Task state for the shared merge routine (merging.run)."""
+
+    def __init__(self, manager, task_id, token, app, number, commit, policy):
+        self.manager, self.task_id, self.token = manager, task_id, token
+        self.app, self.number, self.commit, self.policy = app, number, commit, policy
+
+    def guard(self, pull):
+        if pull["head"]["sha"] != self.commit:
+            self.manager.observe_head(self.task_id, self.token, pull["head"]["sha"])
+            raise ContractError("PR head moved after verification; verify the new head")
+        if (pull.get("base") or {}).get("ref") != github_app.base_branch(self.policy):
+            raise ContractError("PR target branch moved; verify again")
+
+    @contextmanager
+    def authorize(self):
+        with self.manager._provider_write(self.task_id, self.token, "codex_merge", self.commit) as (db, current):
+            self.manager._authorize_merge(db, current, self.app, self.number, self.commit)
+            yield
+
+    def intent(self, step):
+        pass  # task writes are idempotent from GitHub state; no intent record
+
+    def step(self, name, value):
+        self.manager._merge_step(self.task_id, self.token, name, value)
+
+    def stop(self, reason):
+        self.manager._merge_step(self.task_id, self.token, "stopped", reason)
+
+    def wait(self, reason):
+        self.manager._merge_step(self.task_id, self.token, "waiting", reason)
 
 
 class Manager:
@@ -353,7 +388,7 @@ class Manager:
         with self.store.transaction() as db:
             task = self._owned(db, task_id, token, "observe_head")
             if task["output_commit"] != commit:
-                task.update(output_commit=commit, verification=None, merge_receipt=None)
+                task.update(output_commit=commit, verification=None, merge_receipt=None, merge_steps={})
                 phases.advance(task, "verifying")
                 Store.save(db, task)
 
@@ -399,7 +434,8 @@ class Manager:
             steps = task.setdefault("merge_steps", {})
             steps[step] = value
             if step == "merged":
-                steps.pop("stopped", None)  # an earlier stop was resolved before this merge
+                steps.pop("stopped", None)  # an earlier stop or wait was resolved before this merge
+                steps.pop("waiting", None)
             Store.save(db, task)
 
     @contextmanager
@@ -430,57 +466,28 @@ class Manager:
         # Provider reads can outlast the lease even though the SQLite lock prevents takeover.
         self.store.authorize(db)
 
-    def codex_merge(self, task_id, token, app, reader):
-        """Codex checks, approves and merges the exact verified commit, then the read-only gate confirms it."""
+    def codex_merge(self, task_id, token, app, reader, clock=time.monotonic, sleep=time.sleep):
+        """Codex checks, approves and merges the exact verified commit, then the read-only gate confirms it.
+
+        Returns the provider receipt, or {"waiting": True, "reason": ...} when checks had not
+        settled; the next coordinator turn reruns it.
+        """
         with self.store.transaction() as db:
             task = self._owned(db, task_id, token, "codex_merge")
         verification, pull_request = task["verification"], task.get("pull_request")
-        identity, commit = task["policy"].get("merge_identity"), task["output_commit"]
+        commit = task["output_commit"]
         if not verification or verification["verdict"] != "pass" or verification["reviewed_commit"] != commit:
             raise ContractError("Passing independent verification of the output commit required")
         if not pull_request:
             raise ContractError("Open the PR before merging")
-        if not identity or app.login != identity["login"]:
-            raise ContractError("Merge App does not match the registered Codex merge identity")
-        number = pull_request["number"]
-        pull = app.pull(number)
-        if pull["head"]["sha"] != commit:
-            if not pull.get("merged"):
-                self.observe_head(task_id, token, pull["head"]["sha"])
-            raise ContractError("PR head moved after verification; verify the new head")
-        if (pull.get("base") or {}).get("ref") != github_app.base_branch(task["policy"]):
-            raise ContractError("PR target branch moved; verify again")
-        if (pull["user"]["login"], pull["user"]["type"]) == (identity["login"], identity["type"]):
-            raise ContractError("The merge App cannot approve a PR it opened")
-        latest = github.latest_reviews(app.reviews(number))
-        if github.human_veto(latest):
-            self._merge_step(task_id, token, "stopped", "A human requested changes; escalate")
-            raise ContractError("A human requested changes; escalate instead of merging")
         author = verification["author"]
-        if not pull.get("merged"):
-            runs = app.check_runs(commit)
-            if not any(r["app"]["id"] == app.app_id and r["head_sha"] == commit and r["conclusion"] == "success"
-                       for r in runs):
-                summary = (author.capitalize() + " verified " + commit + " for " + task_id + ". "
-                           + verification["diff_evidence"])
-                with self._provider_write(task_id, token, "codex_merge", commit) as (db, current):
-                    self._authorize_merge(db, current, app, number, commit)
-                    app.create_check(commit, summary, author=author)
-            self._merge_step(task_id, token, "check", commit)
-            if not github.approved_by(latest, identity, commit):
-                with self._provider_write(task_id, token, "codex_merge", commit) as (db, current):
-                    self._authorize_merge(db, current, app, number, commit)
-                    app.approve(number, commit, github_app.verification_title(author) + " for " + commit)
-            self._merge_step(task_id, token, "approved", commit)
-            try:
-                with self._provider_write(task_id, token, "codex_merge", commit) as (db, current):
-                    self._authorize_merge(db, current, app, number, commit)
-                    app.merge(number, commit)
-            except github_app.GitHubWriteError as exc:
-                if exc.status not in (405, 409, 422):
-                    raise
-                self._merge_step(task_id, token, "stopped", str(exc))
-                raise ContractError("PR is not mergeable; escalate: " + str(exc)) from None
+        summary = author.capitalize() + " verified " + commit + " for " + task_id + ". " + verification["diff_evidence"]
+        hooks = _TaskMergeHooks(self, task_id, token, app, pull_request["number"], commit, task["policy"])
+        result = merging.run(app, reader, hooks, repo_url=task["policy"]["url"], number=pull_request["number"],
+                             head=commit, identity=task["policy"].get("merge_identity"), author=author,
+                             summary=summary, clock=clock, sleep=sleep)
+        if result["outcome"] == "waiting":
+            return {"waiting": True, "reason": result["reason"]}
         self._merge_step(task_id, token, "merged", commit)
         return self.confirm_merge(task_id, token, reader, pull_request["url"])
 
