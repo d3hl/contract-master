@@ -1,4 +1,5 @@
-"""PreToolUse guard for coordinator turns: Claude plans, DeepSeek implements, Codex merges.
+"""PreToolUse guard for coordinator turns: Claude plans, DeepSeek implements,
+Antigravity verifies, the Codex App merges.
 
 Loaded for every session by the shared `.claude/settings.json`, but it acts only while a
 coordinator turn holds a live turn lease (`turn-start` .. `turn-end`); otherwise every call

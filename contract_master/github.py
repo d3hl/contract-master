@@ -32,7 +32,7 @@ class GitHub:
         return json.loads(run.stdout)
 
     def confirm(self, repository_url, pr_url, accepted_commit, merge_identity):
-        """Confirm Codex reviewed and merged the exact accepted head; a human may still veto."""
+        """Confirm the Codex App approved and merged the exact accepted head; a human may still veto."""
         if not merge_identity or not merge_identity.get("login") or not merge_identity.get("type"):
             raise ContractError("Codex merge identity is not configured for this repository")
         repo = re.fullmatch(r"https://github.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?", repository_url)

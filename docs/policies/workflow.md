@@ -48,7 +48,8 @@ check an issue's block, `repo:` label, scope, and checks read-only before removi
 
 ### Claude-written issues
 
-Requests start in a chat with Claude, not in a hand-written issue. In that chat
+Requests usually start in a chat with Claude. A person may still write an issue
+directly; such an issue needs no approval label. In a chat
 session (never while a coordinator turn holds the turn lease—the shared guard blocks
 Linear writes in every Claude session in this checkout during an active lease,
 including a person's chat session on the coordinator host)

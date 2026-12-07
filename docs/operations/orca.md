@@ -66,7 +66,8 @@ A second turn's `turn-start` is refused. A lease left by a crashed turn expires 
 writes. It may only preserve an already-returned not-sent receipt in the temporary
 spool described below before stopping; it cannot record a manager HANDOFF.
 
-Scheduled runs inherit no 1Password session. `open-pr` and `codex-merge` read the
+Scheduled runs inherit no 1Password session. `open-pr`, `codex-merge` and
+`review-merge --live` read the
 service account token from the owner-only file `~/.config/op/contract-master-sa-token`
 (override with `CONTRACT_MASTER_OP_TOKEN_FILE`) and pass it only to `op`; a file
 readable by group or others is refused. It never goes into the prompt or argv.
@@ -115,8 +116,9 @@ a notification: the coordinator still reads current state before acting. The
 read-only boundary lives in each bot's `SOUL.md` and automation prompt; no setting
 enforces it, so review both before widening a bot.
 
-Created 2026-12-03 on ntnsg-rh3 (`~/.orca/bots/<name>`), all on Codex, all times
-Asia/Singapore:
+Created 2026-12-03 on ntnsg-rh3 (`~/.orca/bots/<name>`), all times Asia/Singapore.
+As of 2026-12-07, PR desk and Ops watch run on Antigravity and the other bots on
+Codex; the agent only reports and plays no part in task verification:
 
 | Bot | Automation | Wakes on | Reports |
 |---|---|---|---|
