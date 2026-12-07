@@ -21,6 +21,8 @@ OPERATIONS = {
     "complete": ("awaiting_review",),
     "release": ("done", "escalated"),
     "supersede": ACTIVE,
+    # A PR merged or closed outside the manager; not implementing, where a DeepSeek worker may still run.
+    "settle_external": ("planning", "ready", "verifying", "rework", "awaiting_review"),
     # Recovery records must be accepted in any phase while ownership exists.
     "handoff": ALL,
     "record_orca_receipt": ALL,
