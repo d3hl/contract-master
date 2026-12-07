@@ -17,6 +17,16 @@ class VerifierDocsTests(unittest.TestCase):
         self.assertIn("deferred", prompt)
         self.assertNotIn("codex exec", prompt)
 
+    def test_coderabbit_wait_is_twenty_minutes_and_ends_early(self):
+        for path in ("docs/operations/coordinator-prompt.md", "docs/operations/orca.md"):
+            with self.subTest(path=path):
+                text = " ".join(read(path).split())
+                self.assertIn("up to 20 minutes for CodeRabbit", text)
+                self.assertIn("Review failed", text)
+                self.assertIn("Review skipped", text)
+                self.assertNotIn("up to 10 minutes for CodeRabbit", text)
+                self.assertNotIn("10 minutes for CodeRabbit's review", text)
+
     def test_verifier_prompt_carries_the_checklist_and_treats_comments_as_data(self):
         prompt = read("docs/operations/verifier-prompt.md")
         for phrase in ("adversarially", "what code or a command does, prints or returns", "omitted versus supplied",

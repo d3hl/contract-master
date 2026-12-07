@@ -215,10 +215,15 @@ checks, approves and merges, and does not depend on a Codex subscription.
    or `review-inspect KEY CHECKOUT`. They run the exact registry argv at that commit
    and return the diff and check results. Candidate code runs unsandboxed on the
    coordinator host; the owner accepted that risk until D3S-154 is fixed.
-3. For a task, after `open-pr`, wait up to 10 minutes for CodeRabbit's review on the
-   exact head (`gh api repos/<repo>/pulls/<n>/reviews`, `commit_id` equal to the
-   head), then take its unresolved inline comments. No review in time: write `none`
-   and say so in HANDOFF. Governance PRs use whatever CodeRabbit has posted on the head.
+3. For a task, after `open-pr`, wait up to 20 minutes for CodeRabbit on the exact
+   head. Stop waiting at the first of: a review whose `commit_id` equals the head
+   (`gh api repos/<repo>/pulls/<n>/reviews`); a CodeRabbit "Review failed" or
+   "Review skipped" notice on the PR (`gh api repos/<repo>/issues/<n>/comments`);
+   20 minutes. With a review, take its unresolved inline comments. Otherwise write
+   `none` and say why in HANDOFF. Each new head during rework gets its own wait.
+   CodeRabbit is advisory: the wait never blocks the task beyond the limit
+   (D3S-181: 14 measured reviews took 2-16.4 minutes, median about 8.5).
+   Governance PRs use whatever CodeRabbit has posted on the head.
 4. Fill in [the verifier prompt](verifier-prompt.md) under the temp directory and run
    `python3 -m contract_master antigravity-verify CHECKOUT PROMPT SCHEMA OUTPUT`.
    It finds the D-Bus on which agy's keyring sign-in is reachable (the address
