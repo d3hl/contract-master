@@ -59,8 +59,23 @@ worktree creation. No worker gets manager/Linear write authority. Claude writes 
 chat session with a person, always labelled `needs-approval`; during a coordinator
 turn the guard refuses Linear write tools and `orca linear` write commands.
 
-Search relevant Mem0 context before substantial work. Use `personal-shared` only
-for personal cross-device preferences; avoid extra scopes. Never send confidential
-project data or credentials. Save durable memories only when explicitly approved.
-Require confirmation before destructive memory changes. Current instructions win
-over stale memories. Mem0 is optional context and never the queue/source of truth.
+## Memory stores
+
+Each kind of knowledge has one store (D3S-177):
+
+| Store | Holds |
+|---|---|
+| Manager database (SQLite) | Task state |
+| Linear | Requirements and the per-task record, including HANDOFF |
+| Beads issues | Bugs in contract-master itself |
+| `bd remember` | Agent lessons |
+| Mem0 | Personal cross-device preferences only |
+| Claude auto memory (`MEMORY.md`) | Retired |
+
+`.claude/settings.json` turns off the Mem0 plugin and Claude auto memory in this
+repository, so neither captures project facts here. Do not re-enable either in
+`.claude/settings.local.json`; write a lasting lesson with `bd remember` instead.
+Elsewhere, use Mem0's `personal-shared` scope only for personal preferences; never
+send confidential project data or credentials. Require confirmation before
+destructive memory changes. Current instructions win over stale memories. No memory
+store is the queue or the source of truth.
