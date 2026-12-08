@@ -90,7 +90,9 @@ request ID. It is not committed; rerun it for the Phase 4 comparison.
 
 Each item is small and independent.
 
-Status: items 1, 2, 4 and 5 are in the Phase 1 PR; item 3 waits on D4. Item 4 also
+Status: items 1, 2, 4 and 5 are in the Phase 1 PR. Item 3: three memories are
+forgotten and `orca-selection-entry-exits` moved to `docs/operations/worker-host.md`
+(forget it after the merge); the other six lessons and the cap follow. Item 4 also
 denies `cloudflare-portal`, which the owner had already turned off locally.
 
 1. **Follow-up isolation (P5).** coordinator-prompt.md: end each turn with a pasteable
@@ -106,7 +108,7 @@ denies `cloudflare-portal`, which the owner had already turned off locally.
    - Keep every test_docs-pinned string in both coordinator-prompt.md and orca.md
      (CodeRabbit 20-minute wait, `"waiting": true`, `settle-external`, "every check
      suite", `review-merge --live`).
-3. **Trim `bd prime` (P2a), waits on D4.** Prune stale `bd remember` entries with the owner, then
+3. **Trim `bd prime` (P2a), settled as D4.** Prune stale `bd remember` entries with the owner, then
    cap with `bd prime --max-memory-chars N` or a short `.beads/PRIME.md`. Never remove
    `codex-merge-check-race`, `agy-keyring-quota` or the planning lessons.
 4. **Disable unused plugins and MCP servers (P2e)** in `.claude/settings.json`, list
@@ -190,7 +192,14 @@ green.
 - **D3 Route:** manual manager changes in this worktree. Claude implements
   test-first, one PR per phase.
 
+- **D4 `bd prime`:** forget `codex-verify-sandbox` (Codex no longer verifies),
+  `opencode2-credential-in-db` (in `docs/knowledge/opencode-provider-keys.md`) and
+  `review-merge-check-suites` (in the coordinator prompt); done 2026-12-09. Move the
+  seven target-repo and worker-host lessons to documents, then forget them. Set
+  `prime.max-memory-chars` to 10000 as a backstop only after the moves: with today's
+  25 memories (10.5K characters) the cap drops `verify-owner-actions-live` and
+  `worker-list-remote-asof`, because it cuts in key order, not by importance.
+
 ## Still to decide
 
-- **D4 `bd prime`:** which memories to prune, and the `--max-memory-chars` cap.
 - **D5 Preflight idle-skip:** build it after `turn-brief`, or stop at `turn-brief`?
