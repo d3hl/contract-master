@@ -66,14 +66,34 @@ request:
    or `<base-before-merge>..<merged-commit>`) or the expected integration tree on the
    recorded base so unrelated base commits do not cause false failures.
 
-## Open questions
+## Settled (owner, 2026-12-08)
 
-- The docs say Claude "inspects correspondence (including squash/rebase)" but do not
-  fix one command or proof for a rebase merge. The skill states the content match that
-  must hold and leaves the exact command to the checker.
-- The docs do not say whether branch-protection checks that run only on the PR head
-  also count on the merged commit. The completion schema requires checks on
-  `merged_commit`, so the skill follows the schema and requires a rerun there.
-- `review-confirm` needs `merge_receipt` from `review-merge`, so a governance PR merged
-  by a person by hand (allowed when escalated) has no automated completion path. The
-  docs do not define one; the skill does not invent one.
+These replace the three questions the first version left open. Review correction 5 is
+superseded by ruling 1.
+
+1. **Correspondence proof.** The Codex App always squashes (`github_app.py` `merge`
+   defaults to `method="squash"`; `merging.py` `_merge`, used by `codex-merge` and
+   `review-merge`, passes no other). The merged commit must have exactly one parent,
+   and `git merge-tree --write-tree <merged>^ <accepted-head>` must print the same tree
+   as `git rev-parse <merged>^{tree}`. Both tree IDs are evidence. Anything else is a
+   Fail and is escalated. A merge commit no longer passes: completion already requires
+   the Codex App as merger. The proof establishes content correspondence, not the merge
+   method, and no separate squash detector is added.
+   Verified with git 2.52.1: the trees match on the Codex App squash merges of PRs 80,
+   82, 84, 86, 95 and 96. In a scratch repository they also match for a squash onto a
+   moved base and for a two-commit rebase, differ for an altered squash, and a conflict
+   exits 1.
+2. **Checks after the merge.** Only registry check IDs count, rerun on the merged
+   commit: the task's `required_checks` (`manager.py` `_checks`, called by `complete`)
+   or the governance `checks` snapshot (`governance.py` `confirm`). GitHub
+   branch-protection status checks gate the merge. After it they are informational: a
+   failing one on the merged commit is a HOLD, an absent one is N/A, and they never
+   replace the registry checks.
+3. **Hand-merged governance PR.** No new command. A record escalated to a human stays
+   `escalated`, final for automation (`governance.py` `intake`; `workflow.md`,
+   Governance PRs). After a hand merge `review-confirm` is never run and the checklist
+   is N/A. `review-refresh` refuses a base that moved outside the governance path
+   (`governance.py` `refresh`), so a person updates the checkout.
+
+Test first: `tests/test_skill_cm_completion.py` asserts the wording of each ruling in
+the skill and forbids the old diff-range comparisons.
