@@ -42,6 +42,34 @@ these rules; this skill only puts them in order. When they differ, the policy wi
 
 A runner without direct Context7 access gets resolved, versioned excerpts and links from
 the coordinator (context-and-security: "Library documentation"; v1: runner paragraph).
+They travel in the plan, which the task envelope carries whole (`manager.py` `envelope`):
+excerpts in `documentation_sources[].notes`, exact API calls in the steps.
+
+## When to look up
+
+- **Which libraries:** every step that calls, configures or upgrades a third-party library
+  needs a lookup, registered or not. No code enforces this for unregistered ones.
+- **How fresh:** gather these on every plan: the task snapshot, lockfiles at the base,
+  host runtimes and Context7. There is no recurring job.
+
+## When Context7 does not answer
+
+| Case | Do, in the same turn | Note in the plan's source |
+|---|---|---|
+| The library is not indexed | Read the official `https://` docs | "Context7 unindexed" |
+| Transport or quota error | Retry once in the same turn, then read the official `https://` docs | "Context7 unavailable: <reason>" |
+
+Never fabricate an answer, a version or a link.
+
+## When versions differ
+
+Both execution hosts count, ntnsg-rh3 and alma-worker. The registry pins the lower
+compatible version, so a higher version on one host is not drift. A host below the
+registered version, a manifest conflict, or lockfile or manifest drift is handled as the
+`cm-plan-contract` skill says under "Versions differ".
+
+After a runtime upgrade on either host, the registry change goes through a reviewed PR
+outside the turns.
 
 ## When a fact is outdated
 

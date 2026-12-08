@@ -37,8 +37,10 @@ that carry it. Unstructured/incomplete issues receive a missing-information comm
 remain unqueued; Orca/Claude should propose clarifications, never invent them.
 Existing project labels/states are preserved. Human-written issues need no approval
 label. An issue carrying `needs-approval` is held: no task, no missing-information
-comment, outcome "Awaiting approval"; adding it back pulls a queued task back for
-replanning. See [Claude-written issues](#claude-written-issues). Tracking parents
+comment, outcome "Awaiting approval"; adding it back holds a queued task. Removing it
+again resumes the same task when the machine block is unchanged; a changed block is a new
+revision, which supersedes the old task. See
+[Claude-written issues](#claude-written-issues). Tracking parents
 (issues with children) and manual/ops issues (`manual` label, or `type:ops` without a
 `contract-master` block) also stay unqueued without a `TRIAGE:` comment. Closed issues
 and unmet dependencies stay unqueued. Unknown dependency shapes and partial provider
@@ -105,8 +107,10 @@ and planning the new revision. One active revision per issue is enforced in SQLi
    A moved head returns the task to verification; an unmergeable PR stops for
    escalation. No human approval is required, but a human's latest change request
    blocks completion and escalates. Any new head invalidates the verdict and
-   provider merge receipt. Observe actual head before using verification. Material
-   scope changes return to planning.
+   provider merge receipt. Observe actual head before using verification. A material
+   scope change never returns a task to planning: it is a new revision, so the old task
+   is settled and superseded and a new task plans it. That needs a machine-block revision
+   not used before.
 6. **done:** Claude reads provider merge facts, confirms the Codex App's approval at the
    accepted head and the Codex App merger, inspects correspondence (including
    squash/rebase), reruns required checks against the merged commit, and records

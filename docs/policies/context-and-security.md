@@ -28,7 +28,8 @@ Read installed lockfiles/runtime versions first. Resolve Context7 IDs before
 querying docs. Use a version-specific ID when available and record actual runtime,
 queried doc version, source links and limitations. The coordinator supplies excerpts
 when the runner cannot access Context7 directly. Plans record `documentation_sources`;
-registered `dependency_versions` require matching library IDs and versions. Check
+registered `dependency_versions` require `documentation_sources` entries whose
+`library_id` and `version` match the registry key and version. Check
 version compatibility when patch-exact documentation is unavailable. See
 [verified sources](../knowledge/sources.md).
 

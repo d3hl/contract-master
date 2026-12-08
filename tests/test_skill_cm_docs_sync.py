@@ -47,6 +47,16 @@ class DocsSyncSkillTests(unittest.TestCase):
                      "documentation for installed dependency version is required"):
             self.assertNotIn(term, self.flat, term)
 
+    def test_skill_states_each_settled_ruling(self):
+        for term in (
+            "ntnsg-rh3", "alma-worker", "the lower compatible version", "is not drift",
+            "lockfile or manifest drift", "Context7 unindexed", "Context7 unavailable: <reason>",
+            "Retry once in the same turn", "Never fabricate", "official `https://` docs",
+            "`documentation_sources[].notes`", "on every plan", "outside the turns",
+            "no recurring job", "calls, configures or upgrades a third-party library",
+        ):
+            self.assertIn(term, self.flat, term)
+
     def test_skill_never_lets_claude_bypass_review_for_registry_fields(self):
         self.assertIn("Never edit `config/registry.json` to make a plan pass", self.flat)
 
