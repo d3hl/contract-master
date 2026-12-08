@@ -63,31 +63,23 @@ The subagent pressure scenarios of `superpowers:writing-skills` were not run: th
 dispatch for this change forbade subagents. The two earlier project skills also test
 their text only.
 
-## Open questions
+## Settled (owner, 2026-12-09)
 
-The documents leave these open, so the skill does not answer them. Questions 1, 2 and 8
-touch the plan format that `cm-plan-contract` owns.
+The v2 rulings, given after Antigravity's critique. No manager code changes.
 
-1. **Library ID or registry key.** The policy says registered `dependency_versions`
-   "require matching library IDs and versions", but the registry keys are `node` and
-   `python`, not Context7 IDs. `record_plan` compares `library_id` with the key. Should
-   the registry use Context7 IDs, or should the policy say "registry key"?
-2. **Meaning of `version`.** The gate needs the registered runtime version, while the
-   policy also asks for the queried doc version. The schema has one `version` field and
-   no separate one for the queried version. Is one wanted?
-3. **Drift.** What happens when the lockfile or host runtime differs from
-   `dependency_versions`: plan anyway, hold the task, or comment in Linear? A task also
-   keeps its intake snapshot, and a registry-only change does not make a new revision
-   (`workflow.md`, "Intake"), so a queued task keeps the old value.
-4. **Which host's version** is "installed" when hosts differ?
-   `docs/plans/onboard-subscription-tracker.md` chose the lower one for that repository
-   only.
-5. **No Context7 answer.** No rule covers an outage, a quota error or a library with no
-   match, in particular for a registered dependency.
-6. **Excerpt delivery.** The coordinator supplies excerpts to a runner without
-   Context7, but no field or file is named for them.
-7. **Refresh cadence.** Nothing says how often `docs/knowledge/sources.md` or
-   `dependency_versions` are re-read. Only the Orca guide has a trigger (after an
-   upgrade).
-8. **Unregistered libraries.** The gate checks only `dependency_versions`; the policy
-   does not say which other libraries need a `documentation_sources` entry.
+1. **Library ID or registry key,** and
+2. **meaning of `version`:** the field rules live in `cm-plan-contract`. `version` is the
+   task snapshot's value for a registered library, otherwise the lockfile version at base.
+3. **Drift:** as `cm-plan-contract` "Versions differ", including lockfile and manifest
+   drift.
+4. **Which host:** both execution hosts count. The registry pins the lower compatible
+   version; a higher version on one host is not drift.
+5. **No Context7 answer:** official `https://` docs in the same turn, noted "Context7
+   unindexed"; on a transport or quota error retry once first, noted "Context7
+   unavailable: <reason>". Never fabricate.
+6. **Excerpts:** in `documentation_sources[].notes`, exact API calls in the steps. The
+   task envelope carries the full plan.
+7. **Refresh:** on every plan. After a runtime upgrade on either host, a reviewed PR
+   outside the turns. No recurring job.
+8. **Unregistered libraries:** a lookup whenever a step calls, configures or upgrades a
+   third-party library. Code does not gate it.

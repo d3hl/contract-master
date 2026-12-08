@@ -74,6 +74,37 @@ class PlanContractSkillTests(unittest.TestCase):
         self.assertEqual(phases.OPERATIONS["record_plan"], ("planning",))
         self.assertFalse([source for source, targets in phases.TRANSITIONS.items() if "planning" in targets])
 
+    def test_skill_states_each_settled_ruling(self):
+        for term in (
+            # 1: an open question
+            "`blockers`", "await clarification", "Post nothing more while it waits",
+            "Only a change to the machine block",
+            # 2: replan
+            "There is no same-task replan", "a machine-block revision not used before",
+            # 3 and docs 1-2: library identity, version, links
+            "the registry key (`node`, `python`)", "the package name", "Context7 ID goes in `notes`",
+            "`https://` URLs only", "the lockfile version at `base_commit`",
+            # 4 and docs 3: versions differ
+            "ntnsg-rh3", "alma-worker", "`engines`", "`requires-python`", "registered floor",
+            "lockfile or manifest drift", "HOLD", "Claude never opens the registry PR during a turn",
+            "do not run `plan`",
+            # 5: no test path
+            "docs, config or other non-code", "no test-runner check",
+            "If the repository has a test-runner check, executable code is in scope",
+            # 6: bundle commit
+            "last `reviewed_master_commits` entry", "git merge-base --is-ancestor",
+            "the code does not enforce",
+            # 7: AGENTS.md
+            "List `AGENTS.md` once", "name both sources",
+            # 8: superseding an undispatched task
+            "`attempt` 0", "no `dispatch_request_id`", "no `orca_receipts`", "worker-list --include-remote",
+            "docs/operations/orca.md",
+            # docs 6 and 8: excerpts and unregistered libraries
+            "excerpts go in `documentation_sources[].notes`", "Exact API calls go in the steps",
+            "calls, configures or upgrades a third-party library",
+        ):
+            self.assertIn(term, self.flat, term)
+
     def test_cited_files_exist(self):
         for path in set(re.findall(r"`((?:docs|contracts|config)/[\w./-]+\.(?:md|json))`", self.text)):
             self.assertTrue((ROOT / path).is_file(), path)

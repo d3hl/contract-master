@@ -11,7 +11,7 @@ into the plan and the target repository's AGENTS.md instead.
 | Phase | Owner | Skill | Output goes to |
 |---|---|---|---|
 | intake/triage | Orca/Claude | none | Incomplete issues get a missing-information comment through the manager outbox and stay unqueued. Issues carrying `needs-approval`, tracking parents, and `manual`/`type:ops` issues without a block stay unqueued silently. No skill runs on an incomplete or held issue. |
-| planning | Claude | `superpowers:brainstorming`, non-interactive | Compare design options against the issue's scope and acceptance. Open questions become a Linear missing-information comment through the outbox; never answer them by assumption. The chosen design and rejected options go into the plan's `investigation_evidence`. |
+| planning | Claude | `superpowers:brainstorming`, non-interactive | Compare design options against the issue's scope and acceptance. Open questions go into the `blockers` of a `handoff` (after `claim`), which reaches Linear through the manager outbox, and no plan is recorded; never answer them by assumption. The chosen design and rejected options go into the plan's `investigation_evidence`. |
 | planning | Claude | `superpowers:writing-plans` | The plan contract (`record_plan`, `author: claude`): small, testable `steps` with exact files, the test to write first and the registered check that proves it. The manager posts it to Linear. |
 | implementing, rework | DeepSeek | (none loaded) | Test-first discipline is carried by the plan steps and the target AGENTS.md. |
 | rework | Claude | `superpowers:systematic-debugging` | Root cause of a failed check or verifier finding, turned into concrete file/behavior/test corrections recorded through the manager. |

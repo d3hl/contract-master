@@ -59,27 +59,33 @@ Checked against the code and a throwaway test on `8f2506b`:
 The `superpowers:writing-skills` pressure scenarios were not run: the dispatching task
 forbids subagents. The test above is the only automated evidence.
 
-## Open questions
+## Settled (owner, 2026-12-09)
 
-Left to the owner. The skill states no rule on these.
+The v2 rulings, given after Antigravity's critique. They are in the skill; no manager code
+changes. This change also names the skill in the coordinator prompt, which "Non-goals"
+above left out.
 
-1. **Posting a planning question.** `superpowers.md` requires a missing-information
-   comment through the outbox, but no CLI command posts a free-form comment
-   (`__main__.py` `COMMANDS`). `handoff` queues one prefixed `HANDOFF`. Is that the
-   intended comment, or should the manager gain a command?
-2. **Revising a recorded plan.** The contract has `revision` and `workflow.md` says
-   material scope changes return to planning, yet a plan can be replaced only by a new
-   task for a new issue revision. Is a same-task replan intended?
-3. **Library identity.** `context-and-security.md` says to resolve Context7 IDs;
-   `record_plan` compares `library_id` with registry keys such as `node`. Should the
-   registry use Context7 IDs, or the field keep the registry key?
-4. **Registered and installed versions differ.** The policy says to read lockfiles
-   first; the manager accepts only the registered version. What should the plan do?
-5. **No test location in scope.** `superpowers.md` asks for a test to write first, but
-   some scopes hold no tests (contract-master allows only `docs/knowledge`).
-6. **Which reviewed commit to bundle** when `reviewed_master_commits` lists several.
-7. **Duplicate names.** `AGENTS.md` is both a pinned shared file and a target entry
-   point; `read_documents` holds one string for both.
-8. **Superseding a task that never dispatched.** `supersede` asks for Orca settlement
-   evidence; the docs do not say what that is for a task still in `planning`.
-9. **Coordinator prompt.** Should it name this skill, as it names `cm-completion`?
+1. **Planning question.** `claim`, then `handoff` with the questions in `blockers` and
+   `next_action` "await clarification". Nothing is re-posted while it waits. A comment or
+   prose answer is planned on the same task; only a machine-block change supersedes it.
+2. **Replan.** None on the same task; `revision` is always 1. A new task needs a
+   machine-block revision not used before. `workflow.md` now says so. Bundles pinned to an
+   earlier commit keep the old wording until a new reviewed commit is pinned.
+3. **Library identity.** `library_id` is the registry key, or the package name if
+   unregistered. The Context7 ID goes in `notes`; `links` are `https://` only.
+4. **Versions differ.** Check ntnsg-rh3, alma-worker and the target manifest. At or above
+   the registered floor on both and compatible: proceed with the registered version and
+   record the actual ones. Otherwise HOLD. Unblocking needs the owner's registry PR, a
+   machine-block edit and `supersede`.
+5. **No test path.** The test to write first is waived only for non-code steps or a
+   repository with no test-runner check. Where the repository has one, executable code with
+   tests left out of the issue is a HOLD.
+6. **Bundle commit.** Keep pinned context. Otherwise the last `reviewed_master_commits`
+   entry, a convention only, after checking the earlier entries are its ancestors.
+7. **AGENTS.md.** Listed once in `read_documents`; both sources named in
+   `investigation_evidence`.
+8. **Undispatched supersede.** Evidence is phase `planning` or `ready`, `attempt` 0, no
+   `dispatch_request_id`, no Orca receipts and an empty `worker-list --include-remote`.
+   Otherwise the `orca.md` settlement rules apply.
+9. **Coordinator prompt.** Names this skill and `cm-docs-sync`, and uses the `handoff`
+   route; `plan` does not run on a HOLD.

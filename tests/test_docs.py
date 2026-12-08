@@ -62,6 +62,46 @@ class VerifierDocsTests(unittest.TestCase):
         self.assertIn("| Antigravity | Independent verification", read("docs/policies/workflow.md"))
 
 
+class PlanningDocsTests(unittest.TestCase):
+    def flat(self, path):
+        return " ".join(read(path).split())
+
+    def test_coordinator_prompt_planning_names_both_skills_and_the_handoff_route(self):
+        planning = self.flat("docs/operations/coordinator-prompt.md").split("For eligible tasks")[1]
+        planning = planning.split("Dispatch verified DeepSeek runners")[0]
+        for term in ("`cm-plan-contract`", "`cm-docs-sync`", "`claim`", "`handoff`", "`blockers`",
+                     "await clarification", "do not run `plan`", "no new HANDOFF while it waits"):
+            self.assertIn(term, planning, term)
+        self.assertNotIn("Linear clarification", planning)
+
+    def test_superpowers_planning_row_uses_the_handoff_route(self):
+        row = next(line for line in read("docs/policies/superpowers.md").splitlines()
+                   if line.startswith("| planning | Claude | `superpowers:brainstorming`"))
+        for term in ("`handoff`", "`blockers`", "through the manager outbox"):
+            self.assertIn(term, row, term)
+        self.assertNotIn("missing-information comment", row)
+
+    def test_workflow_does_not_promise_a_same_task_replan(self):
+        text = self.flat("docs/policies/workflow.md")
+        self.assertNotIn("pulls a queued task back for replanning", text)
+        self.assertNotIn("Material scope changes return to planning", text)
+        self.assertIn("resumes the same task when the machine block is unchanged", text)
+        self.assertIn("A material scope change never returns a task to planning", text)
+
+    def test_context_policy_matches_sources_by_registry_key(self):
+        text = self.flat("docs/policies/context-and-security.md")
+        self.assertIn("registered `dependency_versions` require `documentation_sources` entries whose "
+                      "`library_id` and `version` match the registry key and version", text)
+        self.assertNotIn("require matching library IDs", text)
+
+    def test_plans_record_the_settled_rulings(self):
+        for path in ("docs/plans/cm-plan-contract.md", "docs/plans/cm-docs-sync.md"):
+            with self.subTest(path=path):
+                text = read(path)
+                self.assertIn("\n## Settled (owner, 2026-12-09)\n", text)
+                self.assertNotIn("## Open questions", text)
+
+
 class TrustReviewSkillTests(unittest.TestCase):
     PATH = ".claude/skills/cm-trust-review/SKILL.md"
 
