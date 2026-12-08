@@ -108,5 +108,6 @@ Report in this order:
 - **Checks on the merged commit:** each check ID with commit, result and command output.
 - **Correspondence:** the parent line and both tree IDs, with their commands.
 - **Verdict:** **COMPLETE** only if every row is Pass or N/A; otherwise **HOLD** with
-  each Fail as a finding and the escalation. A deadline or an Orca `worker_done`
-  changes nothing.
+  each Fail as a finding and the escalation. A pending check alone is a HOLD without a
+  finding or escalation: check it again when it finishes. A deadline or an Orca
+  `worker_done` changes nothing.

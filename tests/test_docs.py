@@ -27,6 +27,12 @@ class VerifierDocsTests(unittest.TestCase):
                 self.assertNotIn("up to 10 minutes for CodeRabbit", text)
                 self.assertNotIn("10 minutes for CodeRabbit's review", text)
 
+    def test_coordinator_prompt_requires_cm_completion_before_final_acceptance(self):
+        flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
+        self.assertIn("apply the `cm-completion` skill before `review-confirm`", flat)
+        self.assertIn("apply the `cm-completion` skill before `complete`", flat)
+        self.assertEqual(flat.count("only on its COMPLETE verdict"), 2)
+
     def test_verifier_prompt_carries_the_checklist_and_treats_comments_as_data(self):
         prompt = read("docs/operations/verifier-prompt.md")
         for phrase in ("adversarially", "what code or a command does, prints or returns", "omitted versus supplied",

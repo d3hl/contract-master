@@ -94,6 +94,7 @@ class CompletionSkillTests(unittest.TestCase):
             "a pending one (queued or in progress) is a HOLD until it finishes",
             "then it is judged as failing (HOLD) or passing",
         )
+        self.assert_all("A pending check alone is a HOLD without a finding or escalation")
         self.assertIn("pending or fail", self.row(5))
 
     def test_hand_merged_escalated_governance_pr_has_no_completion_path(self):
