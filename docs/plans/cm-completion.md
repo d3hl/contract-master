@@ -42,6 +42,20 @@ do not load skills, so those rules stay in plans and AGENTS.md).
 3. Run `python3 -m unittest discover -s tests -v`.
 4. Open a PR; it merges under the governance rules.
 
+## Review corrections (2026-12-08)
+
+Claude's review of the first draft against `manager.py` (`confirm_merge`, `complete`)
+and `governance.py` (`confirm`) found two errors, fixed test-first at the owner's
+request:
+
+1. Completion evidence must copy the stored `merge_receipt` (from `confirm-merge` or
+   `review-merge`). The manager refuses evidence that differs from it, so a hand-built
+   `gh api` read is now a cross-check only. The test requires `merge_receipt`,
+   `confirm-merge` and `review-merge`.
+2. `complete` queues the Linear Done status itself, and `review-confirm` sets `done`,
+   so the separate "Enqueue Done" step and checklist row were removed. The test forbids
+   that wording.
+
 ## Open questions
 
 - The docs say Claude "inspects correspondence (including squash/rebase)" but do not

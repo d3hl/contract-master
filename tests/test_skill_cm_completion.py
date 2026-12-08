@@ -16,6 +16,13 @@ REQUIRED_TERMS = (
     "review-confirm",
     "verification-before-completion",
     "docs/policies/workflow.md",
+    "merge_receipt",
+    "confirm-merge",
+    "review-merge",
+)
+FORBIDDEN_TERMS = (
+    "Enqueue Done",
+    "status enqueue receipt",
 )
 
 
@@ -31,6 +38,11 @@ class CompletionSkillTests(unittest.TestCase):
     def test_skill_covers_each_completion_rule(self):
         for term in REQUIRED_TERMS:
             self.assertIn(term, self.text, term)
+
+    def test_skill_does_not_describe_a_separate_done_enqueue(self):
+        # complete queues Done itself; there is no separate enqueue step.
+        for term in FORBIDDEN_TERMS:
+            self.assertNotIn(term, self.text, term)
 
 
 if __name__ == "__main__":
