@@ -23,8 +23,9 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
    governance PR, `review-merge` stores it. If there is no receipt, stop and never
    build one by hand: for a task, run `confirm-merge TASK TOKEN PR_URL` first; for an
    eligible governance PR already merged at the verified head, rerun
-   `review-merge KEY --live` with the active lease to collect it (escalate if merged by
-   a human). The manager refuses completion unless the evidence fields
+   `review-merge KEY --live` with the active lease to collect it. It records no receipt
+   for a merge by a person (`governance.py` `_reconcile`): escalate. The manager
+   refuses completion unless the evidence fields
    `accepted_commit`, `merged_commit`, `reviewer`, `merger` and `pr_url` equal the
    receipt exactly (governance: `accepted_commit`, `merged_commit`, `merger`), so copy
    them from it (workflow: Phase gates step 6; v1: "For completion use confirm-merge").
@@ -38,18 +39,28 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
    gates steps 5-6; Governance PRs).
 4. Confirm the merger is the Codex App `d3hl-codex` itself, not a relay account and not
    a person (workflow: Phase gates step 5; Trust).
-5. Confirm the merged commit corresponds to the accepted head. A squash or rebase merge
-   rewrites commit IDs, so compare content, not IDs, while accounting for unrelated
-   commits already on the recorded base (which cause the merged tree to differ from
-   the accepted head's tree when base is ahead of the PR's merge base): for a squash
-   merge compare the PR diff (`<merge-base>..<accepted-head>`) against the squash
-   commit's diff (`<merged-commit>^..<merged-commit>`), or compare the merged tree
-   against the expected integration result on the recorded base; for a rebase merge
-   compare the rewritten commit patches (`<merge-base>..<accepted-head>` vs
-   `<base-before-merge>..<merged-commit>`) or the expected integration tree; a merge
-   commit must have the accepted head as a parent (workflow: Phase gates step 6).
-6. Rerun every registered check ID against the `merged_commit`, not the accepted head,
-   and keep the command and its output as evidence (workflow: Phase gates step 6;
+5. Confirm the merged commit (`<merged>`) corresponds to the accepted head. The Codex
+   App always squashes (`github_app.py` `merge` defaults to `method="squash"`;
+   `merging.py` `_merge`, shared by `codex-merge` and `review-merge`, passes no other).
+   After `git fetch origin <base-branch> pull/<n>/head`, run all three and record the
+   output:
+   - `git rev-list --parents -n 1 <merged>`: `<merged>` must have exactly one parent
+     (two SHAs on the line).
+   - `git merge-tree --write-tree <merged>^ <accepted-head>`: must exit 0 and print one
+     tree ID.
+   - `git rev-parse <merged>^{tree}`: must print that same tree ID.
+
+   Anything else is a Fail and is escalated: another parent count, a conflict or a
+   different tree. This proves content correspondence, not the merge method (a rebase
+   merge can pass it too); the code above fixes the method, so add no other detector
+   (workflow: Phase gates step 6).
+6. Rerun every registry check ID against the `merged_commit`, not the accepted head,
+   and keep the command and its output as evidence. Only these count: the task's
+   `required_checks` (`manager.py` `_checks`, called by `complete`) or the governance
+   record's `checks` snapshot (`governance.py` `confirm`). GitHub branch-protection
+   status checks gate the merge (`merging.py` `_merge`). After it they are
+   informational: a failing one on the merged commit is a HOLD, an absent one is N/A,
+   and they never replace the registry checks (workflow: Phase gates step 6;
    v1: completion `checks`).
 7. Only when steps 2-6 all pass, record acceptance with `author: claude` as the last
    action: `complete` for a task, `review-confirm KEY FILE` for a governance PR. This
@@ -62,6 +73,12 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
 8. Any failure stops completion and escalates; do not run `complete` or
    `review-confirm`. A moved head or base invalidates the verdict and the merge receipt
    (workflow: Phase gates steps 5-6; Governance PRs).
+   A governance record escalated to a human stays `escalated`, which is final for
+   automation (`governance.py` `intake`; workflow: Governance PRs). If a person then
+   merges the PR by hand, never run `review-confirm`: the checklist is N/A for it and
+   there is no other completion path. `review-refresh` refuses a base that moved
+   outside the governance path (`governance.py` `refresh`), so a person updates the
+   checkout.
 9. Fill in the table below. Every row gets **Pass**, **Fail** or **N/A** plus its
    evidence: `file:line`, command output, 40-character SHA or URL. A blank row is an
    unfinished check.
@@ -73,8 +90,8 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
 | 1 | Provider receipt, not the notification | a stored `merge_receipt` exists (from `confirm-merge` or `review-merge`), its `accepted_commit` is the accepted head, the evidence copies its fields exactly, and a `gh api` cross-check agrees | receipt JSON and `gh api` output |
 | 2 | Codex App approval at the accepted head | the latest approval is `d3hl-codex` (registered `merge_identity`) and its `commit_id` equals the accepted head | review JSON: login, state, `commit_id` |
 | 3 | Merger is the Codex App | `merged_by` is `d3hl-codex` (`d3hl-codex[bot]`, type `Bot`); no relay or person merged | `merge_commit_sha` and merger JSON |
-| 4 | Merged commit corresponds | squash/rebase diff against explicit bases (or expected integration tree on the recorded base) matches the accepted head, or the merge commit has the accepted head as parent | diff comparison or merge-parent output |
-| 5 | Checks on the merged commit | every required check ID ran against the merged commit (`commit` equals it) and passed, with output | per-check id, commit, `passed`, command tail |
+| 4 | Merged commit corresponds | `<merged>` has exactly one parent, and `git merge-tree --write-tree <merged>^ <accepted-head>` exits 0 with the same tree as `git rev-parse <merged>^{tree}` | the parent line and both tree IDs |
+| 5 | Checks on the merged commit | every registry check ID (`required_checks`, or the governance `checks` snapshot) ran against the merged commit (`commit` equals it) and passed, and no branch-protection status check fails on it | per-check id, commit, `passed`, command tail; failing branch-protection checks, if any |
 | 6 | No human veto | no human reviewer's latest non-comment review across the PR is `CHANGES_REQUESTED` (per reviewer, regardless of head or other approvals) | review list: login, type, state, `commit_id` |
 | 7 | Settlement is separate | `worker_done` is treated as Orca settlement only, never as acceptance | Orca receipt or task state |
 | 8 | Acceptance is the last action | `complete` or `review-confirm` with `author: claude` evidence ran only after rows 1-7 passed; no separate Done write and no direct Linear write followed | command output and the task or record phase `done` |
@@ -88,7 +105,7 @@ Report in this order:
   command and its `merged`, `head.sha`, `merge_commit_sha`, `merged_by`.
 - **Checklist:** the filled table, one row per rule with its evidence.
 - **Checks on the merged commit:** each check ID with commit, result and command output.
-- **Correspondence:** the squash, rebase or merge-parent proof with its command output.
+- **Correspondence:** the parent line and both tree IDs, with their commands.
 - **Verdict:** **COMPLETE** only if every row is Pass or N/A; otherwise **HOLD** with
   each Fail as a finding and the escalation. A deadline or an Orca `worker_done`
   changes nothing.

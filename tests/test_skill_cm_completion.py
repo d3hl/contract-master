@@ -21,11 +21,13 @@ REQUIRED_TERMS = (
     "review-merge",
     "review-merge KEY --live",
     "no human reviewer's latest non-comment review across the PR",
-    "<merge-base>..<accepted-head>",
 )
 FORBIDDEN_TERMS = (
     "Enqueue Done",
     "status enqueue receipt",
+    "<merge-base>..<accepted-head>",
+    "<base-before-merge>",
+    "expected integration",
 )
 
 
@@ -51,6 +53,52 @@ class CompletionSkillTests(unittest.TestCase):
         flat = " ".join(self.text.split())
         self.assertNotIn("stop: run `confirm-merge` first", flat)
         self.assertNotIn("is not `CHANGES_REQUESTED` on that head", flat)
+
+    def assert_all(self, *terms):
+        flat = " ".join(self.text.split())
+        for term in terms:
+            self.assertIn(term, flat, term)
+
+    def row(self, number):
+        prefix = "| " + str(number) + " |"
+        return next(line for line in self.text.splitlines() if line.startswith(prefix))
+
+    def test_correspondence_is_one_tree_proof_on_a_single_parent_commit(self):
+        self.assert_all(
+            "git rev-list --parents -n 1 <merged>",
+            "git merge-tree --write-tree <merged>^ <accepted-head>",
+            "git rev-parse <merged>^{tree}",
+            "exactly one parent",
+            "content correspondence, not the merge method",
+            "`github_app.py` `merge`",
+            "`merging.py` `_merge`",
+        )
+        self.assertNotIn("the accepted head as a parent", " ".join(self.text.split()))
+        for term in ("exactly one parent", "merge-tree --write-tree", "^{tree}"):
+            self.assertIn(term, self.row(4), term)
+
+    def test_only_registry_checks_count_on_the_merged_commit(self):
+        self.assert_all(
+            "`required_checks`",
+            "`checks` snapshot",
+            "`manager.py` `_checks`",
+            "`governance.py` `confirm`",
+            "a failing one on the merged commit is a HOLD",
+            "an absent one is N/A",
+            "never replace the registry checks",
+        )
+        self.assertIn("branch-protection", self.row(5))
+
+    def test_hand_merged_escalated_governance_pr_has_no_completion_path(self):
+        self.assert_all(
+            "stays `escalated`",
+            "never run `review-confirm`",
+            "the checklist is N/A",
+            "a person updates the checkout",
+            "`governance.py` `intake`",
+            "`governance.py` `refresh`",
+        )
+        self.assertNotIn("escalate if merged by a human", " ".join(self.text.split()))
 
 
 if __name__ == "__main__":
