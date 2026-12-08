@@ -87,8 +87,9 @@ superseded by ruling 1.
    commit: the task's `required_checks` (`manager.py` `_checks`, called by `complete`)
    or the governance `checks` snapshot (`governance.py` `confirm`). GitHub
    branch-protection status checks gate the merge. After it they are informational: a
-   failing one on the merged commit is a HOLD, an absent one is N/A, and they never
-   replace the registry checks.
+   failing one on the merged commit is a HOLD, an absent one is N/A, and a pending one
+   (queued or in progress) is a HOLD until it finishes; then it is judged as failing
+   (HOLD) or passing. They never replace the registry checks.
 3. **Hand-merged governance PR.** No new command. A record escalated to a human stays
    `escalated`, final for automation (`governance.py` `intake`; `workflow.md`,
    Governance PRs). After a hand merge `review-confirm` is never run and the checklist
@@ -97,3 +98,17 @@ superseded by ruling 1.
 
 Test first: `tests/test_skill_cm_completion.py` asserts the wording of each ruling in
 the skill and forbids the old diff-range comparisons.
+
+## Follow-up after PR 112 (owner, 2026-12-08)
+
+CodeRabbit noted on PR 112 that the coordinator turn never named this skill, so
+`review-confirm` or `complete` could record Done without applying its gate. The manager
+reads registry check results, not GitHub statuses. The owner approved one follow-up
+with that fix and the pending-check HOLD in ruling 2.
+
+1. Test first: `tests/test_docs.py` requires the coordinator prompt to apply
+   `cm-completion` before both commands and to run them only on COMPLETE;
+   `tests/test_skill_cm_completion.py` requires the pending-check wording.
+2. Edit `docs/operations/coordinator-prompt.md`. A HOLD for a pending check alone is
+   recorded in HANDOFF and checked again next turn, with no new poller or escalation.
+3. The gate stays in the prompt and skill; no manager code changes.
