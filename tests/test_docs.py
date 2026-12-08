@@ -202,6 +202,51 @@ class MemoryModelTests(unittest.TestCase):
                 self.assertIn("Issue is closed", text)
 
 
+class CoordinatorTokenTests(unittest.TestCase):
+    """docs/plans/coordinator-token-reduction.md, Phase 1."""
+
+    def test_settings_turn_off_unused_plugins_and_servers(self):
+        settings = json.loads(read(".claude/settings.json"))
+        plugins = settings["enabledPlugins"]
+        for plugin in ("cloudflare", "mcp-apps", "cowork-plugin-management", "image-generation", "1password"):
+            self.assertIs(plugins[plugin + "@synced"], False, plugin)
+        self.assertNotIn("superpowers@synced", plugins)
+        denied = {entry["serverName"] for entry in settings["deniedMcpServers"]}
+        for server in ("claude.ai Microsoft 365", "claude.ai Claude Docs", "agent-harnesses",
+                       "claude-artifacts", "cloudflare"):
+            self.assertIn(server, denied)
+        for kept in ("claude.ai Linear", "context7"):
+            self.assertNotIn(kept, denied)
+        self.assertNotIn("disableClaudeAiConnectors", settings)
+
+    def test_orchestration_guide_loads_on_demand_and_bd_prime_stays(self):
+        settings = json.loads(read(".claude/settings.json"))
+        commands = [hook["command"] for group in settings["hooks"]["SessionStart"] for hook in group["hooks"]]
+        self.assertNotIn("skills get orchestration", " ".join(commands))
+        self.assertIn("bd prime --hook-json", commands)
+        flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
+        self.assertIn("Before the first `worker-start` or `antigravity-verify` of a turn, run "
+                      "`skills get orchestration`", flat)
+
+    def test_coordinator_reads_documents_by_phase(self):
+        flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
+        self.assertNotIn("Read AGENTS.md and all required linked documents", flat)
+        self.assertIn("read `docs/operations/pilot.md` before any `--live` command", flat)
+        self.assertIn("read `docs/operations/orca.md` by section", flat)
+        agents = " ".join(read("AGENTS.md").split())
+        self.assertIn("A coordinator turn reads them by phase", agents)
+        for path in ("docs/policies/workflow.md", "docs/contracts/v1.md", "docs/onboarding/repositories.md",
+                     "docs/operations/orca.md", "docs/policies/context-and-security.md",
+                     "docs/policies/superpowers.md", "docs/operations/pilot.md", "docs/operations/HANDOFF.md"):
+            self.assertIn(path, agents)
+
+    def test_turn_ends_with_a_short_summary_and_follow_ups_leave(self):
+        flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
+        self.assertIn("a summary of at most 15 lines", flat)
+        self.assertIn("a new session or after `/clear`", flat)
+        self.assertIn("leave this `main` checkout clean", flat)
+
+
 class WorkerModelTests(unittest.TestCase):
     """The worker host's OpenCode config is the only model pin (D3S-182 follow-up)."""
 

@@ -1,18 +1,35 @@
 {
   "autoMemoryEnabled": false,
   "enabledPlugins": {
-    "mem0@mem0-plugins": false
+    "mem0@mem0-plugins": false,
+    "cloudflare@synced": false,
+    "mcp-apps@synced": false,
+    "cowork-plugin-management@synced": false,
+    "image-generation@synced": false,
+    "1password@synced": false
   },
+  "deniedMcpServers": [
+    {
+      "serverName": "claude.ai Microsoft 365"
+    },
+    {
+      "serverName": "claude.ai Claude Docs"
+    },
+    {
+      "serverName": "agent-harnesses"
+    },
+    {
+      "serverName": "claude-artifacts"
+    },
+    {
+      "serverName": "cloudflare"
+    },
+    {
+      "serverName": "cloudflare-portal"
+    }
+  ],
   "hooks": {
     "SessionStart": [
-      {
-        "hooks": [
-          {
-            "command": "if [ -n \"$ORCA_CLI_COMMAND\" ]; then c=\"$ORCA_CLI_COMMAND\"; elif [ -n \"$ORCA_DEV_REPO_ROOT\" ]; then c=orca-dev; else c=orca-ide; fi; exec \"$c\" skills get orchestration",
-            "type": "command"
-          }
-        ]
-      },
       {
         "hooks": [
           {
