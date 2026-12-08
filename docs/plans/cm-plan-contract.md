@@ -78,8 +78,8 @@ above left out.
    record the actual ones. Otherwise HOLD. Unblocking needs the owner's registry PR, a
    machine-block edit and `supersede`.
 5. **No test path.** The test to write first is waived only for non-code steps or a
-   repository with no test-runner check. Executable code with tests left out of the issue
-   is a HOLD.
+   repository with no test-runner check. Where the repository has one, executable code with
+   tests left out of the issue is a HOLD.
 6. **Bundle commit.** Keep pinned context. Otherwise the last `reviewed_master_commits`
    entry, a convention only, after checking the earlier entries are its ancestors.
 7. **AGENTS.md.** Listed once in `read_documents`; both sources named in

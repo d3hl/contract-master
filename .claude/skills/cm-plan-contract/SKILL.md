@@ -98,8 +98,8 @@ Each step is small and testable and names (superpowers.md: planning row):
 
 The test to write first is waived only for docs, config or other non-code steps, or when
 the repository has no test-runner check. Such a step still names its check ID from the
-issue's `required_checks`. If executable code is in scope but the issue leaves the tests
-out (its scope or its checks), HOLD.
+issue's `required_checks`. If the repository has a test-runner check, executable code is
+in scope and the issue leaves the tests out (its scope or its checks), HOLD.
 
 The manager accepts any non-blank strings, so it will not catch a step that misses these.
 

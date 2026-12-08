@@ -90,6 +90,7 @@ class PlanContractSkillTests(unittest.TestCase):
             "do not run `plan`",
             # 5: no test path
             "docs, config or other non-code", "no test-runner check",
+            "If the repository has a test-runner check, executable code is in scope",
             # 6: bundle commit
             "last `reviewed_master_commits` entry", "git merge-base --is-ancestor",
             "the code does not enforce",
