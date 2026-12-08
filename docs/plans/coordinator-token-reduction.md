@@ -92,7 +92,10 @@ Each item is small and independent.
 
 Status: items 1, 2, 4 and 5 are in the Phase 1 PR. Item 3: three memories are
 forgotten and `orca-selection-entry-exits` moved to `docs/operations/worker-host.md`
-(forget it after the merge); the other six lessons and the cap follow. Item 4 also
+and the other six to `docs/knowledge/repo-lessons/` (owner's choice: both target
+repositories leave `AGENTS.md` out of `allowed_scope`). After the merge, forget the
+seven memories, check that `bd prime --max-memory-chars 10000` elides nothing, then
+set the cap in `.beads/config.yaml` in a follow-up PR. Item 4 also
 denies `cloudflare-portal`, which the owner had already turned off locally.
 
 1. **Follow-up isolation (P5).** coordinator-prompt.md: end each turn with a pasteable

@@ -21,6 +21,8 @@ has the two documents CLAUDE.md imports and does not read them again:
 - [Pilot and activation gates](docs/operations/pilot.md): before any `--live` command
   or activation change.
 - [Current HANDOFF](docs/operations/HANDOFF.md): always.
+- Target-repository lessons, `docs/knowledge/repo-lessons/<repo>.md`: when planning
+  a task in that repository, if the file exists.
 
 Use Linear for requirements, plans, progress and HANDOFF. The manager is the only
 Linear workflow writer. In a chat session with a person (never in a coordinator turn),
