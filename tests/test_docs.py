@@ -240,6 +240,21 @@ class CoordinatorTokenTests(unittest.TestCase):
                      "docs/policies/superpowers.md", "docs/operations/pilot.md", "docs/operations/HANDOFF.md"):
             self.assertIn(path, agents)
 
+    def test_target_repo_lessons_moved_from_bd_memories(self):
+        agents = " ".join(read("AGENTS.md").split())
+        self.assertIn("docs/knowledge/repo-lessons/", agents)
+        lessons = {
+            "docs/knowledge/repo-lessons/pve-orchenv.md": (
+                "state: link", "syntax-check[unknown-module]", "test_worker_playbook_shape",
+                "go+rX", "var_lib_t"),
+            "docs/knowledge/repo-lessons/subscription-tracker.md": ("tests/db/repo.test.ts", "user_version"),
+        }
+        for path, terms in lessons.items():
+            text = read(path)
+            for term in terms:
+                self.assertIn(term, text, (path, term))
+        self.assertIn("orcad-server.js", read("docs/operations/worker-host.md"))
+
     def test_turn_ends_with_a_short_summary_and_follow_ups_leave(self):
         flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
         self.assertIn("a summary of at most 15 lines", flat)
