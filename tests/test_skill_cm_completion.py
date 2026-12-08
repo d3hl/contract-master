@@ -89,6 +89,13 @@ class CompletionSkillTests(unittest.TestCase):
         )
         self.assertIn("branch-protection", self.row(5))
 
+    def test_pending_branch_protection_check_holds_until_it_finishes(self):
+        self.assert_all(
+            "a pending one (queued or in progress) is a HOLD until it finishes",
+            "then it is judged as failing (HOLD) or passing",
+        )
+        self.assertIn("pending or fail", self.row(5))
+
     def test_hand_merged_escalated_governance_pr_has_no_completion_path(self):
         self.assert_all(
             "stays `escalated`",
