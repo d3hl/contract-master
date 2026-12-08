@@ -40,6 +40,23 @@ class VerifierDocsTests(unittest.TestCase):
         self.assertIn("| Antigravity | Independent verification", read("docs/policies/workflow.md"))
 
 
+class TrustReviewSkillTests(unittest.TestCase):
+    PATH = ".claude/skills/cm-trust-review/SKILL.md"
+
+    def test_skill_has_frontmatter_that_says_when_to_use_it(self):
+        text = read(self.PATH)
+        self.assertTrue(text.startswith("---\nname: cm-trust-review\n"))
+        self.assertIn("\ndescription: Use when", text.split("\n---\n", 1)[0])
+        self.assertLess(len(text.splitlines()), 500)
+
+    def test_skill_covers_each_trust_rule(self):
+        text = read(self.PATH)
+        for rule in ("shell=True", "fail closed", "trusted base", "verified head", "provenance",
+                     "op://", "READ_ONLY_AGENTS", "Python 3.9", "test_guard.py",
+                     "docs/policies/context-and-security.md"):
+            self.assertIn(rule, text, rule)
+
+
 class AgentInstructionTests(unittest.TestCase):
     def test_agents_md_has_one_hand_written_beads_section(self):
         text = read("AGENTS.md")
