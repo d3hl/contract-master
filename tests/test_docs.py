@@ -140,5 +140,31 @@ class MemoryModelTests(unittest.TestCase):
                 self.assertIn("Issue is closed", text)
 
 
+class WorkerModelTests(unittest.TestCase):
+    """The worker host's OpenCode config is the only model pin (D3S-182 follow-up)."""
+
+    PIN = "opencode-go/deepseek-v4.1-flash"
+
+    def test_repository_carries_no_opencode_project_config(self):
+        # A project .opencode/opencode.json overrides the worker host's pin.
+        self.assertFalse((ROOT / ".opencode").exists())
+        self.assertFalse((ROOT / "config/deepseek-opencode-project.json").exists())
+
+    def test_runner_evidence_names_the_opencode_go_probe(self):
+        evidence = json.loads(read("config/deepseek-runner.json"))["evidence"]
+        self.assertIn("provider opencode-go, model deepseek-v4.1-flash", evidence)
+        self.assertIn("ctx_4778ba4ec6f1", evidence)
+
+    def test_alma_worker_docs_name_the_opencode_go_pin(self):
+        host = read("docs/operations/worker-host.md")
+        alma = host.split("## Layout on alma-worker", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(self.PIN, alma)
+        self.assertNotIn("openrouter/deepseek", alma)
+        self.assertIn("## Provider key", host)
+        self.assertNotIn("#openrouter-key", read("docs/knowledge/opencode-provider-keys.md"))
+        self.assertIn("## alma-worker OpenCode Go probe (2026-12-08)",
+                      read("docs/operations/runner-verification.md"))
+
+
 if __name__ == "__main__":
     unittest.main()

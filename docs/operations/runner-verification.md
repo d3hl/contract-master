@@ -56,11 +56,13 @@ Orca **1.4.235** refuses `opencode2 --model` before creating a Task/worker. Its
 `opencode --model` path also refuses this installed V2 CLI as unsupported. Both
 preflight refusals were inspected; neither created a Task or Dispatch.
 
-The successful path pins the model in the isolated worktree's
-`.opencode/opencode.json`, then invokes `worker-start --agent opencode2` **without**
-`--model`. [Project configuration template](../../config/deepseek-opencode-project.json)
-contains only the model setting and no credentials. Do not change a user's global
-model default. Configure the target workspace before dispatch and recheck actual
+The successful path pinned the model in the isolated worktree's
+`.opencode/opencode.json`, then invoked `worker-start --agent opencode2` **without**
+`--model`. Since the alma-worker cutover the worker host's own OpenCode config pins the
+model (pve-orchenv `worker_host`), and contract-master no longer commits a project
+config: a repository's `.opencode/opencode.json` overrides the host pin (see the
+[OpenCode Go probe](#alma-worker-opencode-go-probe-2026-12-08)). Do not change a user's
+global model default. Configure the target workspace before dispatch and recheck actual
 session model metadata; a launch receipt with `model: null` is not model proof.
 
 Context7 ID `/anomalyco/opencode` was resolved first, then version `v2.1.2` docs
@@ -139,6 +141,25 @@ top-level worktree of contract-master at `7a54a65`. Both started on their own
     removed.
 - Both workers were released. The probe worktrees stay on the VM.
 
+## alma-worker OpenCode Go probe (2026-12-08)
+
+After pve-orchenv D3S-182 (merged `01ca47b`) pinned `opencode-go/deepseek-v4.1-flash` in
+the worker host's OpenCode config and the owner stored the OpenCode Go key, two supervised
+read-only probes ran in Run `run_232ff3938d86` with agent `opencode2`. Neither changed a
+file; both workers were released.
+
+- **contract-master worktree** (Task `task_4be69beb2e6c`, Dispatch `ctx_e42db9745d02`, at
+  `de00a54`): the session ran on provider `openrouter`, model
+  `deepseek/deepseek-v4.1-flash-1017`. The worktree's committed `.opencode/opencode.json`
+  pinned that model and overrode the host config. This repository no longer commits it.
+- **pve-orchenv worktree** (Task `task_ad0f73b55d8a`, Dispatch `ctx_4778ba4ec6f1`, at
+  `01ca47b`, no project config): the worker reported provider `opencode-go`, model
+  `deepseek-v4.1-flash`, user `worker` uid 991, OpenCode 2.1.4, clean worktree. Checked
+  independently: OpenCode's `session_v2` row on the VM records
+  `{"id":"deepseek-v4.1-flash","providerID":"opencode-go"}`.
+- Earlier sessions for D3S-182 on the same host (before the switch) all recorded
+  `openrouter`, as expected.
+
 ## rh1-d3 probe (2026-11-03)
 
 Workers ran as `d3` on NTNSG-RH1 in a sandboxed Orca server, paired as `rh1-d3` from
@@ -215,7 +236,7 @@ released and their deliveries acknowledged; no reclaimable terminals remain.
 
 Setup for these probes: the target repositories carry no `.opencode/opencode.json`,
 so the model is pinned in `cm-worker`'s own `~/.config/opencode/opencode.json`
-(same content as [the project template](../../config/deepseek-opencode-project.json));
+(then `openrouter/deepseek/deepseek-v4.1-flash-1017`);
 it applies only to that dedicated worker account. Worker clones fetch the now-public
 repositories over HTTPS; the worker still holds no GitHub credential. The probe
 worktrees `cm-probe-cf` and `cm-probe-a1` are preserved on the worker.

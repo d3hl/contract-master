@@ -21,7 +21,8 @@ sudo or Docker. The role's settings are fixed by its design and checked by
 `ansible/tests/verify_worker.yml`; this repository does not restate them.
 
 Workers hold no GitHub credential and never push. Their only credential is the worker's
-own capped OpenRouter key, which they can read and leak; the owner accepts this. `open-pr`
+own capped provider key (OpenCode Go; an OpenRouter key also stays stored, see
+[Provider key](#provider-key)), which they can read and leak; the owner accepts this. `open-pr`
 (d3hl-orca) pushes output commits from the coordinator.
 
 Probe evidence: [runner verification](runner-verification.md#alma-worker-probe-2026-12-06).
@@ -45,8 +46,8 @@ worker spec.
 | Service | `orca-worker.service` (`User=worker`), Orca server on `127.0.0.1:6792`, logs in the journal |
 | Server data | `/var/lib/orca-worker/orca-serve` |
 | OpenCode | `/opt/orca-worker/bin/opencode2` → the pinned OpenCode 2.1.4 |
-| OpenCode config | `/var/lib/orca-worker/config/opencode/opencode.json` (model `openrouter/deepseek/deepseek-v4.1-flash-1017`, root-owned) |
-| OpenRouter key | `/var/lib/orca-worker/data/opencode/opencode.db`, table `credential` (OpenCode 2.x ignores `auth.json`) |
+| OpenCode config | `/var/lib/orca-worker/config/opencode/opencode.json` (model `opencode-go/deepseek-v4.1-flash`, root-owned, written by pve-orchenv `worker_host`); target repositories carry no `.opencode/` project config, which would override it |
+| Provider keys | `/var/lib/orca-worker/data/opencode/opencode.db`, table `credential` (OpenCode 2.x ignores `auth.json`) |
 | Git identity | `/var/lib/orca-worker/config/git/config`: `contract-master DeepSeek worker <d3-worker@d3hl.invalid>` |
 | Repo clones | `/var/lib/orca-worker/repos/<repo>`, public HTTPS, no credential helper |
 | Worker worktrees | `/var/lib/orca-worker/worktrees/<repo>/<name>` (each project's `worktreeBasePath`) |
@@ -138,7 +139,7 @@ Check the transferred bundle's digest and source against the pinned reference as
 usual. Reuse an existing digest only after validating its contents and permissions;
 never overwrite a bundle that a worker is using.
 
-## OpenRouter key
+## Provider key
 
 The owner enters the key on the VM; it never goes into a repository. OpenCode 2.x keeps
 it in `opencode.db`, so a file such as `auth.json` is ignored and the worker silently
@@ -153,9 +154,15 @@ sudo -u worker /usr/bin/env -C /var/lib/orca-worker -i HOME=/var/lib/orca-worker
   PATH=/opt/orca-worker/bin:/usr/bin opencode2 auth login
 ```
 
-Choose OpenRouter. Check with the same prefix and `opencode2 models | grep -c
-'^openrouter/'` (more than zero), then confirm with a probe that the worker's session
-reports provider `openrouter`.
+Choose OpenCode Go, the provider of the pinned model. Check with the same prefix and
+`opencode2 models | grep -c '^opencode-go/'` (more than zero), then confirm with a probe
+that the worker's session reports provider `opencode-go`. To switch provider or model on
+an active worker, follow pve-orchenv `docs/worker-vm.md`, "Live check and updates":
+hold dispatch, store the key, then `configure` and the live check.
+
+The OpenRouter key from before the 2026-12-08 switch is still stored. Nothing uses it once
+no repository pins an `openrouter/` model; the owner may remove it with `opencode2 auth
+logout` (same prefix) after a contract-master probe also reports `opencode-go`.
 
 ## Rebuild, re-pair or remove
 
