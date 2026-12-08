@@ -1,0 +1,37 @@
+import unittest
+
+from contract_master.contracts import ROOT
+
+PATH = ".claude/skills/cm-completion/SKILL.md"
+REQUIRED_TERMS = (
+    "author: claude",
+    "d3hl-codex",
+    "squash",
+    "rebase",
+    "merged commit",
+    "accepted head",
+    "CHANGES_REQUESTED",
+    "worker_done",
+    "outbox",
+    "review-confirm",
+    "verification-before-completion",
+    "docs/policies/workflow.md",
+)
+
+
+class CompletionSkillTests(unittest.TestCase):
+    def setUp(self):
+        self.text = (ROOT / PATH).read_text()
+
+    def test_skill_exists_with_frontmatter_that_says_when_to_use_it(self):
+        self.assertTrue(self.text.startswith("---\nname: cm-completion\n"))
+        self.assertIn("\ndescription: Use when", self.text.split("\n---\n", 1)[0])
+        self.assertLess(len(self.text.splitlines()), 500)
+
+    def test_skill_covers_each_completion_rule(self):
+        for term in REQUIRED_TERMS:
+            self.assertIn(term, self.text, term)
+
+
+if __name__ == "__main__":
+    unittest.main()

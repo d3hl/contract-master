@@ -1,0 +1,76 @@
+---
+name: cm-completion
+description: Use when Claude is in the done phase for a Linear task or is about to run review-confirm for a governance PR, to prove the Codex App approved and merged the accepted head, that the merged commit matches, that required checks pass on the merged commit, and that Claude records acceptance before Done is enqueued.
+---
+
+# contract-master completion
+
+`docs/policies/workflow.md` owns the done gate (Phase gates step 6 and the Governance
+PRs section). `superpowers:verification-before-completion` says how to gather evidence;
+it does not change who accepts or where the record lives. When they differ, the policy
+wins. A GitHub merge notification is a hint, never proof (workflow: Phase gates step 6).
+An Orca `worker_done` settles one attempt; it is not product acceptance (workflow:
+"Orca task settlement and product acceptance are separate").
+
+## How to confirm completion
+
+1. Read the task or governance record and fix the **accepted head** before any provider
+   read. For a task it is the verified output commit; for a governance PR it is the
+   recorded `head_sha` (workflow: Phase gates step 5; Governance PRs; v1: completion and
+   governance-completion).
+2. Read provider merge facts from GitHub, not from the notification: `gh api
+   repos/<owner>/<repo>/pulls/<n>`, its reviews, and the merged commit's check runs and
+   statuses. Record `merged`, `head.sha`, `merge_commit_sha`, `merged_by` (workflow:
+   Phase gates step 6; v1: "For completion use confirm-merge").
+3. Confirm the Codex App `d3hl-codex` (GitHub login `d3hl-codex[bot]`, the registered
+   `merge_identity`) is the latest approval on the exact accepted head, and that no
+   later human review is `CHANGES_REQUESTED` on that PR (workflow: Phase gates steps
+   5-6; Governance PRs).
+4. Confirm the merger is the Codex App `d3hl-codex` itself, not a relay account and not
+   a person (workflow: Phase gates step 5; Trust).
+5. Confirm the merged commit corresponds to the accepted head. A squash or rebase merge
+   rewrites commit IDs, so compare content, not IDs: for a squash merge the merged
+   commit's tree (or its diff) must match the accepted head; for a rebase merge the
+   rewritten commits or the final tree must match; a merge commit must have the accepted
+   head as a parent (workflow: Phase gates step 6).
+6. Rerun every registered check ID against the `merged_commit`, not the accepted head,
+   and keep the command and its output as evidence (workflow: Phase gates step 6;
+   v1: completion `checks`).
+7. Record acceptance as data with `author: claude` through the manager outbox: `complete`
+   for a task, `review-confirm KEY FILE` for a governance PR. Never write Linear or the
+   PR status directly (workflow: Phase gates step 6; Governance PRs; superpowers.md:
+   "Every Linear workflow write ... goes through the manager outbox").
+8. Enqueue Done only after steps 2-7 all pass. Any failure stops completion and
+   escalates; a moved head or base invalidates the verdict and the merge receipt
+   (workflow: Phase gates steps 5-6; Governance PRs).
+9. Fill in the table below. Every row gets **Pass**, **Fail** or **N/A** plus its
+   evidence: `file:line`, command output, 40-character SHA or URL. A blank row is an
+   unfinished check.
+
+## Checklist
+
+| # | Rule | Passes when... | Evidence |
+|---|---|---|---|
+| 1 | Provider facts, not the notification | `merged`, `head.sha`, `merge_commit_sha` and `merged_by` were read from GitHub REST for the accepted head | merged PR URL and `gh api` output |
+| 2 | Codex App approval at the accepted head | the latest approval is `d3hl-codex` (registered `merge_identity`) and its `commit_id` equals the accepted head | review JSON: login, state, `commit_id` |
+| 3 | Merger is the Codex App | `merged_by` is `d3hl-codex` (`d3hl-codex[bot]`, type `Bot`); no relay or person merged | `merge_commit_sha` and merger JSON |
+| 4 | Merged commit corresponds | squash or rebase content matches the accepted head, or the merge commit has the accepted head as parent | diff or tree SHA output |
+| 5 | Checks on the merged commit | every required check ID ran against the merged commit (`commit` equals it) and passed, with output | per-check id, commit, `passed`, command tail |
+| 6 | No later human veto | the latest human review is not `CHANGES_REQUESTED` on that head | review list: login, state, `commit_id` |
+| 7 | Settlement is separate | `worker_done` is treated as Orca settlement only, never as acceptance | Orca receipt or task state |
+| 8 | Acceptance is recorded | `author: claude` evidence went through the manager outbox (`complete` or `review-confirm`), not a direct Linear write | outbox receipt and record key |
+| 9 | Done is last | Done or the record's `done` phase is enqueued only after rows 1-8 pass | status enqueue receipt |
+
+## Report
+
+Report in this order:
+
+- **Target:** task id or governance key, accepted head, merged commit, PR URL.
+- **Provider facts:** the `gh api` command and the returned `merged`, `head.sha`,
+  `merge_commit_sha`, `merged_by`.
+- **Checklist:** the filled table, one row per rule with its evidence.
+- **Checks on the merged commit:** each check ID with commit, result and command output.
+- **Correspondence:** the squash, rebase or merge-parent proof with its command output.
+- **Verdict:** **COMPLETE** only if every row is Pass or N/A; otherwise **HOLD** with
+  each Fail as a finding and the escalation. A deadline or an Orca `worker_done`
+  changes nothing.
