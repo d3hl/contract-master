@@ -60,9 +60,10 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
    record's `checks` snapshot (`governance.py` `confirm`). GitHub branch-protection
    status checks gate the merge (`merging.py` `_merge`). After it they are
    informational: a failing one on the merged commit is a HOLD, an absent one is N/A,
-   and a pending one (queued or in progress) is a HOLD until it finishes; then it is
-   judged as failing (HOLD) or passing. They never replace the registry checks
-   (workflow: Phase gates step 6; v1: completion `checks`).
+   and a pending one is a HOLD until it finishes; then it is judged as failing (HOLD)
+   or passing. Pending means any check run whose status is not `completed`, or a
+   `pending` commit status (`github.py` `summarize_checks`). They never replace the
+   registry checks (workflow: Phase gates step 6; v1: completion `checks`).
 7. Only when steps 2-6 all pass, record acceptance with `author: claude` as the last
    action: `complete` for a task, `review-confirm KEY FILE` for a governance PR. This
    single call is the Done step: `complete` moves the task to `done` and itself queues
@@ -80,9 +81,10 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
    there is no other completion path. `review-refresh` refuses a base that moved
    outside the governance path (`governance.py` `refresh`), so a person updates the
    checkout.
-9. Fill in the table below. Every row gets **Pass**, **Fail** or **N/A** plus its
-   evidence: `file:line`, command output, 40-character SHA or URL. A blank row is an
-   unfinished check.
+9. Fill in rows 1-7 of the table below before step 7 and decide the verdict; fill row
+   8 after the command. Every row gets **Pass**, **Fail** or **N/A** plus its evidence:
+   `file:line`, command output, 40-character SHA or URL. A blank row is an unfinished
+   check.
 
 ## Checklist
 
@@ -95,7 +97,7 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
 | 5 | Checks on the merged commit | every registry check ID (`required_checks`, or the governance `checks` snapshot) ran against the merged commit (`commit` equals it) and passed, and no branch-protection status check on it is pending or failing | per-check id, commit, `passed`, command tail; pending or failing branch-protection checks, if any |
 | 6 | No human veto | no human reviewer's latest non-comment review across the PR is `CHANGES_REQUESTED` (per reviewer, regardless of head or other approvals) | review list: login, type, state, `commit_id` |
 | 7 | Settlement is separate | `worker_done` is treated as Orca settlement only, never as acceptance | Orca receipt or task state |
-| 8 | Acceptance is the last action | `complete` or `review-confirm` with `author: claude` evidence ran only after rows 1-7 passed; no separate Done write and no direct Linear write followed | command output and the task or record phase `done` |
+| 8 | Acceptance is the last action | filled after the command: `complete` or `review-confirm` with `author: claude` evidence ran only after rows 1-7 passed; no separate Done write and no direct Linear write followed | command output and the task or record phase `done` |
 
 ## Report
 
@@ -107,7 +109,8 @@ Report in this order:
 - **Checklist:** the filled table, one row per rule with its evidence.
 - **Checks on the merged commit:** each check ID with commit, result and command output.
 - **Correspondence:** the parent line and both tree IDs, with their commands.
-- **Verdict:** **COMPLETE** only if every row is Pass or N/A; otherwise **HOLD** with
+- **Verdict:** **COMPLETE** only if rows 1-7 are each Pass or N/A; it allows the step 7
+  command. Row 8 is not part of the verdict. Otherwise **HOLD** with
   each Fail as a finding and the escalation. A pending check alone is a HOLD without a
   finding or escalation: check it again when it finishes. A deadline or an Orca
   `worker_done` changes nothing.

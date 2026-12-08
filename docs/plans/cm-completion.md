@@ -112,3 +112,19 @@ with that fix and the pending-check HOLD in ruling 2.
 2. Edit `docs/operations/coordinator-prompt.md`. A HOLD for a pending check alone is
    recorded in HANDOFF and checked again next turn, with no new poller or escalation.
 3. The gate stays in the prompt and skill; no manager code changes.
+
+## Follow-up after PR 113 (owner, 2026-12-09)
+
+CodeRabbit's review of PR 113 arrived as the PR was merged. The owner approved one
+follow-up for its three findings. It supersedes step 2 above where they differ.
+
+1. **Gate order.** Checklist row 8 passes only after `complete` or `review-confirm`, so
+   a verdict over every row could never allow either. The verdict now covers rows 1-7;
+   row 8 is filled after the command.
+2. **Governance HOLD.** `handoff` needs a task ID and token, which a governance record
+   lacks. Its pending-only HOLD needs no write: the record stays `merged` and the next
+   turn finds it with `review-list`. A task's HOLD still uses `handoff`.
+3. **Pending.** Any check run whose status is not `completed`, or a `pending` commit
+   status, as in `github.py` `summarize_checks`.
+
+Test first: `tests/test_docs.py` and `tests/test_skill_cm_completion.py`.

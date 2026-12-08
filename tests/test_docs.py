@@ -32,6 +32,10 @@ class VerifierDocsTests(unittest.TestCase):
         self.assertIn("apply the `cm-completion` skill before `review-confirm`", flat)
         self.assertIn("apply the `cm-completion` skill before `complete`", flat)
         self.assertEqual(flat.count("only on its COMPLETE verdict"), 2)
+        # A governance record has no task token, so `handoff` cannot record its HOLD.
+        self.assertIn("the record stays `merged` and the next turn finds it with `review-list`", flat)
+        self.assertNotIn("a pending check alone is recorded in HANDOFF", flat)
+        self.assertIn("record a task's pending-only HOLD with `handoff`", flat)
 
     def test_verifier_prompt_carries_the_checklist_and_treats_comments_as_data(self):
         prompt = read("docs/operations/verifier-prompt.md")

@@ -91,7 +91,9 @@ class CompletionSkillTests(unittest.TestCase):
 
     def test_pending_branch_protection_check_holds_until_it_finishes(self):
         self.assert_all(
-            "a pending one (queued or in progress) is a HOLD until it finishes",
+            "a pending one is a HOLD until it finishes",
+            "any check run whose status is not `completed`, or a `pending` commit status",
+            "`github.py` `summarize_checks`",
             "then it is judged as failing (HOLD) or passing",
         )
         self.assert_all("A pending check alone is a HOLD without a finding or escalation")
@@ -107,6 +109,14 @@ class CompletionSkillTests(unittest.TestCase):
             "`governance.py` `refresh`",
         )
         self.assertNotIn("escalate if merged by a human", " ".join(self.text.split()))
+
+    def test_verdict_does_not_wait_for_the_command_it_allows(self):
+        self.assert_all(
+            "**COMPLETE** only if rows 1-7 are each Pass or N/A",
+            "Row 8 is not part of the verdict",
+        )
+        self.assertNotIn("every row is Pass or N/A", " ".join(self.text.split()))
+        self.assertIn("filled after the command", self.row(8))
 
 
 if __name__ == "__main__":
