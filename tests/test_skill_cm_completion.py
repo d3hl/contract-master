@@ -91,11 +91,28 @@ class CompletionSkillTests(unittest.TestCase):
 
     def test_pending_branch_protection_check_holds_until_it_finishes(self):
         self.assert_all(
-            "a pending one (queued or in progress) is a HOLD until it finishes",
+            "a pending one (any status other than `completed`, including `queued`, "
+            "`in_progress`, `waiting`, `requested` and `pending`) is a HOLD until it finishes",
             "then it is judged as failing (HOLD) or passing",
+            "`github.py` `summarize_checks`",
         )
         self.assert_all("A pending check alone is a HOLD without a finding or escalation")
         self.assertIn("pending or fail", self.row(5))
+
+    def test_complete_verdict_does_not_depend_on_the_command_it_allows(self):
+        # Row 8 passes only after complete/review-confirm, which run only on COMPLETE.
+        flat = " ".join(self.text.split())
+        self.assertNotIn("only if every row is", flat)
+        self.assert_all(
+            "**COMPLETE** only if rows 1-7 are each Pass or N/A",
+            "Row 8 is not a precondition",
+            "Only on a COMPLETE verdict, record acceptance",
+        )
+        self.assertIn("after the command", self.row(8))
+        self.assertLess(flat.index("give the verdict from rows 1-7"),
+                        flat.index("Only on a COMPLETE verdict, record acceptance"))
+        self.assertLess(flat.index("Only on a COMPLETE verdict, record acceptance"),
+                        flat.index("After the command, fill row 8"))
 
     def test_hand_merged_escalated_governance_pr_has_no_completion_path(self):
         self.assert_all(

@@ -33,6 +33,22 @@ class VerifierDocsTests(unittest.TestCase):
         self.assertIn("apply the `cm-completion` skill before `complete`", flat)
         self.assertEqual(flat.count("only on its COMPLETE verdict"), 2)
 
+    def test_coordinator_prompt_verdict_gates_on_rows_before_the_command(self):
+        flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
+        self.assertIn("The verdict gates on rows 1-7", flat)
+        self.assertIn("report row 8 after the command", flat)
+
+    def test_coordinator_prompt_governance_hold_does_not_use_the_task_handoff(self):
+        flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
+        self.assertNotIn("handle a HOLD as for governance records", flat)
+        governance = flat.split("apply the `cm-completion` skill before `review-confirm`")[1]
+        governance = governance.split("For eligible tasks")[0]
+        self.assertNotIn("recorded in HANDOFF", governance)
+        for term in ("`review-list`", "stays `merged`", "`manager.py` `handoff`"):
+            self.assertIn(term, governance, term)
+        task = flat.split("apply the `cm-completion` skill before `complete`")[1]
+        self.assertIn("record it with `handoff`", task.split("For a failed")[0])
+
     def test_verifier_prompt_carries_the_checklist_and_treats_comments_as_data(self):
         prompt = read("docs/operations/verifier-prompt.md")
         for phrase in ("adversarially", "what code or a command does, prints or returns", "omitted versus supplied",

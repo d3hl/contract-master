@@ -112,3 +112,23 @@ with that fix and the pending-check HOLD in ruling 2.
 2. Edit `docs/operations/coordinator-prompt.md`. A HOLD for a pending check alone is
    recorded in HANDOFF and checked again next turn, with no new poller or escalation.
 3. The gate stays in the prompt and skill; no manager code changes.
+
+## Follow-up after PR 113 (2026-12-09)
+
+CodeRabbit's review of PR 113 found one major and two minor errors. Docs and tests
+only; no manager code changes.
+
+1. **Circular verdict (major).** COMPLETE needed every checklist row, but row 8 passes
+   only after `complete` or `review-confirm` has run, and the coordinator prompt runs
+   them only on COMPLETE. The verdict now gates on rows 1-7. Row 8 is checked and
+   reported after the command; it is not a precondition.
+2. **Pending statuses.** Pending is any check run status other than `completed`,
+   including `waiting` and `requested` (`github.py` `summarize_checks`). This widens
+   the "queued or in progress" wording in ruling 2.
+3. **Governance HOLD route.** `handoff` takes a task ID and ownership token
+   (`manager.py` `handoff`), so a governance record cannot use it. A held record stays
+   `merged` in `pr_reviews`; `review-scan` skips it (`governance.py` `scan`), so the
+   next turn finds it with `review-list` (`governance.py` `list`).
+
+Test first: `tests/test_skill_cm_completion.py` and `tests/test_docs.py` fail on the
+circular wording, the narrow pending list and the shared HOLD route.
