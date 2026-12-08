@@ -19,6 +19,9 @@ REQUIRED_TERMS = (
     "merge_receipt",
     "confirm-merge",
     "review-merge",
+    "review-merge KEY --live",
+    "no human reviewer's latest non-comment review across the PR",
+    "<merge-base>..<accepted-head>",
 )
 FORBIDDEN_TERMS = (
     "Enqueue Done",
@@ -43,6 +46,11 @@ class CompletionSkillTests(unittest.TestCase):
         # complete queues Done itself; there is no separate enqueue step.
         for term in FORBIDDEN_TERMS:
             self.assertNotIn(term, self.text, term)
+
+    def test_skill_avoids_known_inaccuracies(self):
+        flat = " ".join(self.text.split())
+        self.assertNotIn("stop: run `confirm-merge` first", flat)
+        self.assertNotIn("is not `CHANGES_REQUESTED` on that head", flat)
 
 
 if __name__ == "__main__":

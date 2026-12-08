@@ -55,6 +55,16 @@ request:
 2. `complete` queues the Linear Done status itself, and `review-confirm` sets `done`,
    so the separate "Enqueue Done" step and checklist row were removed. The test forbids
    that wording.
+3. Missing governance receipt recovery now directs Claude to `review-merge KEY --live`
+   with the active lease (or escalation for human merges) rather than `confirm-merge`,
+   which handles Linear tasks only (`manager.py` `confirm_merge`).
+4. Human veto checks in Step 3 and Checklist Row 6 now match `contract_master/github.py`
+   (`latest_reviews` + `human_veto`): no human reviewer's latest non-comment review
+   across the PR may be `CHANGES_REQUESTED`, regardless of head or other approvals.
+5. Squash and rebase correspondence in Step 5 and Checklist Row 4 now compare explicit
+   diff ranges (`<merge-base>..<accepted-head>` vs `<merged-commit>^..<merged-commit>`
+   or `<base-before-merge>..<merged-commit>`) or the expected integration tree on the
+   recorded base so unrelated base commits do not cause false failures.
 
 ## Open questions
 

@@ -20,25 +20,34 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
    governance-completion).
 2. Read the stored provider `merge_receipt`, not the notification. For a task,
    `confirm-merge TASK TOKEN PR_URL` stores it (`codex-merge` runs it); for a
-   governance PR, `review-merge` stores it. If there is no receipt, stop: run
-   `confirm-merge` first, and never build one by hand. The manager refuses completion
-   unless the evidence fields `accepted_commit`, `merged_commit`, `reviewer`, `merger`
-   and `pr_url` equal the receipt exactly (governance: `accepted_commit`,
-   `merged_commit`, `merger`), so copy them from it (workflow: Phase gates step 6;
-   v1: "For completion use confirm-merge"). A `gh api repos/<owner>/<repo>/pulls/<n>`
-   read of `merged`, `head.sha`, `merge_commit_sha` and `merged_by` is a cross-check
-   only; a mismatch with the receipt is a Fail.
+   governance PR, `review-merge` stores it. If there is no receipt, stop and never
+   build one by hand: for a task, run `confirm-merge TASK TOKEN PR_URL` first; for an
+   eligible governance PR already merged at the verified head, rerun
+   `review-merge KEY --live` with the active lease to collect it (escalate if merged by
+   a human). The manager refuses completion unless the evidence fields
+   `accepted_commit`, `merged_commit`, `reviewer`, `merger` and `pr_url` equal the
+   receipt exactly (governance: `accepted_commit`, `merged_commit`, `merger`), so copy
+   them from it (workflow: Phase gates step 6; v1: "For completion use confirm-merge").
+   A `gh api repos/<owner>/<repo>/pulls/<n>` read of `merged`, `head.sha`,
+   `merge_commit_sha` and `merged_by` is a cross-check only; a mismatch with the
+   receipt is a Fail.
 3. Confirm the Codex App `d3hl-codex` (GitHub login `d3hl-codex[bot]`, the registered
    `merge_identity`) is the latest approval on the exact accepted head, and that no
-   later human review is `CHANGES_REQUESTED` on that PR (workflow: Phase gates steps
-   5-6; Governance PRs).
+   human reviewer's latest non-comment review across the PR is `CHANGES_REQUESTED`
+   (another reviewer's approval does not clear an active human veto; workflow: Phase
+   gates steps 5-6; Governance PRs).
 4. Confirm the merger is the Codex App `d3hl-codex` itself, not a relay account and not
    a person (workflow: Phase gates step 5; Trust).
 5. Confirm the merged commit corresponds to the accepted head. A squash or rebase merge
-   rewrites commit IDs, so compare content, not IDs: for a squash merge the merged
-   commit's tree (or its diff) must match the accepted head; for a rebase merge the
-   rewritten commits or the final tree must match; a merge commit must have the accepted
-   head as a parent (workflow: Phase gates step 6).
+   rewrites commit IDs, so compare content, not IDs, while accounting for unrelated
+   commits already on the recorded base (which cause the merged tree to differ from
+   the accepted head's tree when base is ahead of the PR's merge base): for a squash
+   merge compare the PR diff (`<merge-base>..<accepted-head>`) against the squash
+   commit's diff (`<merged-commit>^..<merged-commit>`), or compare the merged tree
+   against the expected integration result on the recorded base; for a rebase merge
+   compare the rewritten commit patches (`<merge-base>..<accepted-head>` vs
+   `<base-before-merge>..<merged-commit>`) or the expected integration tree; a merge
+   commit must have the accepted head as a parent (workflow: Phase gates step 6).
 6. Rerun every registered check ID against the `merged_commit`, not the accepted head,
    and keep the command and its output as evidence (workflow: Phase gates step 6;
    v1: completion `checks`).
@@ -64,9 +73,9 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
 | 1 | Provider receipt, not the notification | a stored `merge_receipt` exists (from `confirm-merge` or `review-merge`), its `accepted_commit` is the accepted head, the evidence copies its fields exactly, and a `gh api` cross-check agrees | receipt JSON and `gh api` output |
 | 2 | Codex App approval at the accepted head | the latest approval is `d3hl-codex` (registered `merge_identity`) and its `commit_id` equals the accepted head | review JSON: login, state, `commit_id` |
 | 3 | Merger is the Codex App | `merged_by` is `d3hl-codex` (`d3hl-codex[bot]`, type `Bot`); no relay or person merged | `merge_commit_sha` and merger JSON |
-| 4 | Merged commit corresponds | squash or rebase content matches the accepted head, or the merge commit has the accepted head as parent | diff or tree SHA output |
+| 4 | Merged commit corresponds | squash/rebase diff against explicit bases (or expected integration tree on the recorded base) matches the accepted head, or the merge commit has the accepted head as parent | diff comparison or merge-parent output |
 | 5 | Checks on the merged commit | every required check ID ran against the merged commit (`commit` equals it) and passed, with output | per-check id, commit, `passed`, command tail |
-| 6 | No later human veto | the latest human review is not `CHANGES_REQUESTED` on that head | review list: login, state, `commit_id` |
+| 6 | No human veto | no human reviewer's latest non-comment review across the PR is `CHANGES_REQUESTED` (per reviewer, regardless of head or other approvals) | review list: login, type, state, `commit_id` |
 | 7 | Settlement is separate | `worker_done` is treated as Orca settlement only, never as acceptance | Orca receipt or task state |
 | 8 | Acceptance is the last action | `complete` or `review-confirm` with `author: claude` evidence ran only after rows 1-7 passed; no separate Done write and no direct Linear write followed | command output and the task or record phase `done` |
 
