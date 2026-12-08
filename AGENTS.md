@@ -3,16 +3,24 @@
 This repository owns shared automation contracts and operational knowledge. Product code,
 tests, architecture and product API contracts belong to their owning repositories.
 
-Read these documents explicitly before work; links alone do not load context:
+Read these documents explicitly before the work that needs them; links alone do not
+load context. A coordinator turn reads them by phase, as
+[the coordinator prompt](docs/operations/coordinator-prompt.md) says; Claude already
+has the two documents CLAUDE.md imports and does not read them again:
 
-- [Workflow and ownership](docs/policies/workflow.md)
-- [Portable contracts](docs/contracts/v1.md) and [schemas](contracts/v1/)
-- [Registry and onboarding](docs/onboarding/repositories.md)
-- [Orca coordination and recovery](docs/operations/orca.md)
-- [Security and context](docs/policies/context-and-security.md)
-- [Superpowers skills by phase](docs/policies/superpowers.md)
-- [Pilot and activation gates](docs/operations/pilot.md)
-- [Current HANDOFF](docs/operations/HANDOFF.md)
+- [Workflow and ownership](docs/policies/workflow.md): always (imported).
+- [Portable contracts](docs/contracts/v1.md) and [schemas](contracts/v1/): before
+  recording a plan or changing a contract.
+- [Registry and onboarding](docs/onboarding/repositories.md): onboarding or a
+  registry lookup.
+- [Orca coordination and recovery](docs/operations/orca.md): before any lease, outbox,
+  dispatch, verification, `settle-external` or governance step; read the sections
+  that step needs.
+- [Security and context](docs/policies/context-and-security.md): always.
+- [Superpowers skills by phase](docs/policies/superpowers.md): always (imported).
+- [Pilot and activation gates](docs/operations/pilot.md): before any `--live` command
+  or activation change.
+- [Current HANDOFF](docs/operations/HANDOFF.md): always.
 
 Use Linear for requirements, plans, progress and HANDOFF. The manager is the only
 Linear workflow writer. In a chat session with a person (never in a coordinator turn),
