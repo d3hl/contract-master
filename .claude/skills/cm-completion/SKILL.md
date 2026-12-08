@@ -60,8 +60,9 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
    record's `checks` snapshot (`governance.py` `confirm`). GitHub branch-protection
    status checks gate the merge (`merging.py` `_merge`). After it they are
    informational: a failing one on the merged commit is a HOLD, an absent one is N/A,
-   and they never replace the registry checks (workflow: Phase gates step 6;
-   v1: completion `checks`).
+   and a pending one (queued or in progress) is a HOLD until it finishes; then it is
+   judged as failing (HOLD) or passing. They never replace the registry checks
+   (workflow: Phase gates step 6; v1: completion `checks`).
 7. Only when steps 2-6 all pass, record acceptance with `author: claude` as the last
    action: `complete` for a task, `review-confirm KEY FILE` for a governance PR. This
    single call is the Done step: `complete` moves the task to `done` and itself queues
@@ -91,7 +92,7 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
 | 2 | Codex App approval at the accepted head | the latest approval is `d3hl-codex` (registered `merge_identity`) and its `commit_id` equals the accepted head | review JSON: login, state, `commit_id` |
 | 3 | Merger is the Codex App | `merged_by` is `d3hl-codex` (`d3hl-codex[bot]`, type `Bot`); no relay or person merged | `merge_commit_sha` and merger JSON |
 | 4 | Merged commit corresponds | `<merged>` has exactly one parent, and `git merge-tree --write-tree <merged>^ <accepted-head>` exits 0 with the same tree as `git rev-parse <merged>^{tree}` | the parent line and both tree IDs |
-| 5 | Checks on the merged commit | every registry check ID (`required_checks`, or the governance `checks` snapshot) ran against the merged commit (`commit` equals it) and passed, and no branch-protection status check fails on it | per-check id, commit, `passed`, command tail; failing branch-protection checks, if any |
+| 5 | Checks on the merged commit | every registry check ID (`required_checks`, or the governance `checks` snapshot) ran against the merged commit (`commit` equals it) and passed, and no branch-protection status check on it is pending or failing | per-check id, commit, `passed`, command tail; pending or failing branch-protection checks, if any |
 | 6 | No human veto | no human reviewer's latest non-comment review across the PR is `CHANGES_REQUESTED` (per reviewer, regardless of head or other approvals) | review list: login, type, state, `commit_id` |
 | 7 | Settlement is separate | `worker_done` is treated as Orca settlement only, never as acceptance | Orca receipt or task state |
 | 8 | Acceptance is the last action | `complete` or `review-confirm` with `author: claude` evidence ran only after rows 1-7 passed; no separate Done write and no direct Linear write followed | command output and the task or record phase `done` |

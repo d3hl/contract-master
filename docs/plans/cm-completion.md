@@ -87,8 +87,9 @@ superseded by ruling 1.
    commit: the task's `required_checks` (`manager.py` `_checks`, called by `complete`)
    or the governance `checks` snapshot (`governance.py` `confirm`). GitHub
    branch-protection status checks gate the merge. After it they are informational: a
-   failing one on the merged commit is a HOLD, an absent one is N/A, and they never
-   replace the registry checks.
+   failing one on the merged commit is a HOLD, an absent one is N/A, and a pending one
+   (queued or in progress) is a HOLD until it finishes; then it is judged as failing
+   (HOLD) or passing. They never replace the registry checks.
 3. **Hand-merged governance PR.** No new command. A record escalated to a human stays
    `escalated`, final for automation (`governance.py` `intake`; `workflow.md`,
    Governance PRs). After a hand merge `review-confirm` is never run and the checklist
