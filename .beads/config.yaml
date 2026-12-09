@@ -77,3 +77,7 @@ export:
     # Off: bead writes no longer rewrite issues.jsonl between commits, which left the
     # coordinator checkout dirty. The pre-commit hook still exports with each commit.
     auto: false
+prime:
+    # Backstop only (docs/plans/coordinator-token-reduction.md, D4): prune memories
+    # when bd prime reports elided entries; the cap cuts in key order, not importance.
+    max-memory-chars: 10000

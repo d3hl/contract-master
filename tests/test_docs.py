@@ -255,6 +255,11 @@ class CoordinatorTokenTests(unittest.TestCase):
                 self.assertIn(term, text, (path, term))
         self.assertIn("orcad-server.js", read("docs/operations/worker-host.md"))
 
+    def test_bd_prime_memory_cap_is_a_backstop(self):
+        config = read(".beads/config.yaml")
+        self.assertIn("prime:\n    # Backstop only", config)
+        self.assertIn("    max-memory-chars: 10000\n", config)
+
     def test_turn_ends_with_a_short_summary_and_follow_ups_leave(self):
         flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
         self.assertIn("a summary of at most 15 lines", flat)
