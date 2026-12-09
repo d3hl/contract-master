@@ -221,6 +221,21 @@ class AdapterTests(WorkflowFixture):
                 self.assertFalse(result[0]["queued"])
                 self.assertEqual(self.outbox_count() - before, comments)
 
+    def test_every_reconcile_outcome_names_its_issue(self):
+        """D3S-186: open and settled incomplete issues, a queued task and its reconsider revisit."""
+        for state in ("completed", "backlog"):
+            with self.subTest(state=state):
+                self.setUp()
+                full = self.full()
+                full["issue"]["description"] = "Human-written issue without an automation block"
+                full["issue"]["state"]["type"] = state
+                result = self.reconcile_with(full)
+                self.assertEqual([outcome["issue"] for outcome in result], ["TEST-1"])
+        self.setUp()
+        result = self.reconcile_with(self.full())
+        self.assertTrue(result[0]["queued"])
+        self.assertEqual([outcome["issue"] for outcome in result], ["TEST-1", "TEST-1"])
+
     def test_project_pagination_and_partial_reads(self):
         class Paged(Orca):
             def __init__(self): self.calls = 0

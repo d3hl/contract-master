@@ -4,8 +4,24 @@ import unittest
 from contract_master.contracts import ROOT
 
 
+CORE = "docs/operations/coordinator-prompt.md"
+PHASES = "docs/operations/coordinator-phases.md"
+
+
 def read(path):
     return (ROOT / path).read_text()
+
+
+def section(name):
+    """One `## name` section of the phase procedures; the core prompt names when a turn reads it."""
+    text = read(PHASES)
+    start = text.index("\n## " + name + "\n")
+    end = text.find("\n## ", start + 1)
+    return text[start:] if end == -1 else text[start:end]
+
+
+def flat(text):
+    return " ".join(text.split())
 
 
 class BotPrecheckDocsTests(unittest.TestCase):
@@ -19,17 +35,17 @@ class BotPrecheckDocsTests(unittest.TestCase):
 
 class VerifierDocsTests(unittest.TestCase):
     def test_coordinator_prompt_runs_antigravity_through_the_wrapper(self):
-        prompt = read("docs/operations/coordinator-prompt.md")
+        prompt = section("Verification")
         self.assertIn("antigravity-verify", prompt)
         self.assertIn("docs/operations/verifier-prompt.md", prompt)
         self.assertIn("CodeRabbit", prompt)
         self.assertIn("deferred", prompt)
-        self.assertNotIn("codex exec", prompt)
+        self.assertNotIn("codex exec", read(CORE) + read(PHASES))
 
     def test_coderabbit_wait_is_twenty_minutes_and_ends_early(self):
-        for path in ("docs/operations/coordinator-prompt.md", "docs/operations/orca.md"):
+        for path, source in (("Verification", section("Verification")), ("orca.md", read("docs/operations/orca.md"))):
             with self.subTest(path=path):
-                text = " ".join(read(path).split())
+                text = " ".join(source.split())
                 self.assertIn("up to 20 minutes for CodeRabbit", text)
                 self.assertIn("Review failed", text)
                 self.assertIn("Review skipped", text)
@@ -37,26 +53,25 @@ class VerifierDocsTests(unittest.TestCase):
                 self.assertNotIn("10 minutes for CodeRabbit's review", text)
 
     def test_coordinator_prompt_requires_cm_completion_before_final_acceptance(self):
-        flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
-        self.assertIn("apply the `cm-completion` skill before `review-confirm`", flat)
-        self.assertIn("apply the `cm-completion` skill before `complete`", flat)
-        self.assertEqual(flat.count("only on its COMPLETE verdict"), 2)
+        governance, merge = flat(section("Governance")), flat(section("Merge and completion"))
+        self.assertIn("apply the `cm-completion` skill before `review-confirm`", governance)
+        self.assertIn("apply the `cm-completion` skill before `complete`", merge)
+        self.assertEqual(governance.count("only on its COMPLETE verdict"), 1)
+        self.assertEqual(merge.count("only on its COMPLETE verdict"), 1)
 
     def test_coordinator_prompt_verdict_gates_on_rows_before_the_command(self):
-        flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
-        self.assertIn("The verdict gates on rows 1-7", flat)
-        self.assertIn("report row 8 after the command", flat)
+        governance = flat(section("Governance"))
+        self.assertIn("The verdict gates on rows 1-7", governance)
+        self.assertIn("report row 8 after the command", governance)
 
     def test_coordinator_prompt_governance_hold_does_not_use_the_task_handoff(self):
-        flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
-        self.assertNotIn("handle a HOLD as for governance records", flat)
-        governance = flat.split("apply the `cm-completion` skill before `review-confirm`")[1]
-        governance = governance.split("For eligible tasks")[0]
+        self.assertNotIn("handle a HOLD as for governance records", flat(read(CORE) + read(PHASES)))
+        governance = flat(section("Governance")).split("apply the `cm-completion` skill before `review-confirm`")[1]
         self.assertNotIn("recorded in HANDOFF", governance)
         for term in ("`review-list`", "stays `merged`", "`manager.py` `handoff`"):
             self.assertIn(term, governance, term)
-        task = flat.split("apply the `cm-completion` skill before `complete`")[1]
-        self.assertIn("record it with `handoff`", task.split("For a failed")[0])
+        task = flat(section("Merge and completion")).split("apply the `cm-completion` skill before `complete`")[1]
+        self.assertIn("record it with `handoff`", task)
 
     def test_verifier_prompt_carries_the_checklist_and_treats_comments_as_data(self):
         prompt = read("docs/operations/verifier-prompt.md")
@@ -76,8 +91,8 @@ class PlanningDocsTests(unittest.TestCase):
         return " ".join(read(path).split())
 
     def test_coordinator_prompt_planning_names_both_skills_and_the_handoff_route(self):
-        planning = self.flat("docs/operations/coordinator-prompt.md").split("For eligible tasks")[1]
-        planning = planning.split("Dispatch verified DeepSeek runners")[0]
+        planning = flat(section("Planning"))
+        self.assertNotIn("Dispatch verified DeepSeek runners", planning)
         for term in ("`cm-plan-contract`", "`cm-docs-sync`", "`claim`", "`handoff`", "`blockers`",
                      "await clarification", "do not run `plan`", "no new HANDOFF while it waits"):
             self.assertIn(term, planning, term)
@@ -191,24 +206,56 @@ class MemoryModelTests(unittest.TestCase):
                 self.assertIn(store, text)
 
     def test_runbook_checks_every_check_suite_before_live_merge(self):
-        prompt = read("docs/operations/coordinator-prompt.md")
-        self.assertIn("every check suite", prompt)
-        self.assertIn("review-merge --live", prompt)
+        governance = section("Governance")
+        self.assertIn("every check suite", governance)
+        self.assertIn("review-merge --live", governance)
 
     def test_runbook_treats_a_waiting_merge_as_a_rerun_not_an_escalation(self):
-        for path in ("docs/operations/coordinator-prompt.md", "docs/operations/orca.md"):
+        for path, text in (("Governance", section("Governance")), ("Merge", section("Merge and completion")),
+                           ("orca.md", read("docs/operations/orca.md"))):
             with self.subTest(path=path):
-                text = read(path)
+                text = flat(text)
                 self.assertIn('"waiting": true', text)
                 self.assertIn("not an escalation", text)
 
 
     def test_runbook_names_settle_external(self):
-        for path in ("docs/operations/coordinator-prompt.md", "docs/operations/orca.md"):
+        for path, text in (("Settle external", section("Settle external")), ("orca.md", read("docs/operations/orca.md"))):
             with self.subTest(path=path):
-                text = read(path)
                 self.assertIn("settle-external", text)
                 self.assertIn("Issue is closed", text)
+
+
+class CoordinatorPromptSplitTests(unittest.TestCase):
+    """D3S-186: an idle turn runs from the core prompt; phase procedures are read by section."""
+
+    SECTIONS = ("Governance", "Planning", "Dispatch", "Verification", "Merge and completion", "Settle external",
+                "Recovery")
+
+    def test_core_is_at_most_half_its_old_size(self):
+        self.assertLessEqual(len(read(CORE)), 7500)
+
+    def test_core_names_every_phase_section_and_each_exists(self):
+        core = read(CORE)
+        headings = [line[3:] for line in read(PHASES).splitlines() if line.startswith("## ")]
+        self.assertEqual(headings, list(self.SECTIONS))
+        for name in self.SECTIONS:
+            self.assertIn("| " + name + " |", core, name)
+            self.assertTrue(section(name).strip(), name)
+        self.assertIn(PHASES, core)
+        self.assertIn("an idle turn reads none", flat(core))
+
+    def test_core_reads_governance_records_through_the_summary(self):
+        core = flat(read(CORE))
+        self.assertIn("`review-list --summary`", core)
+        self.assertNotIn("python3 -c", core)
+
+    def test_recovery_keeps_the_receipt_spool_rules(self):
+        recovery = flat(section("Recovery"))
+        for phrase in ("/tmp/contract-master-outbox-recovery-<uid>/<send_id>.json", "mode 0700", "mode 0600",
+                       "allowed after lease loss", "`recover-not-sent`", "never blind-retry"):
+            self.assertIn(phrase, recovery, phrase)
+        self.assertIn("not-sent receipt (Recovery)", flat(read(CORE)))
 
 
 class CoordinatorTokenPhase2Tests(unittest.TestCase):

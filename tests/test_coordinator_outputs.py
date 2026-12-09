@@ -100,6 +100,54 @@ class ReadOnlyCliTests(unittest.TestCase):
             self.assertNotIn(name, cli.LEASE_COMMANDS)
 
 
+class ReviewListSummaryTests(unittest.TestCase):
+    """D3S-186: `review-list --summary` gives one short row per open governance record."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.dir = Path(self.temp.name)
+        self.registry = self.dir / "registry.json"
+        self.registry.write_text(json.dumps({"linear_workspace": "ws", "repositories": {}}))
+        self.database = self.dir / "state.sqlite3"
+        store = Store(self.database)
+        bulky = {"history": [{"event": "x" * 500}] * 20, "files": ["f" * 100] * 50, "criteria": ["c" * 200] * 10}
+        with store.transaction() as db:
+            for number, phase in enumerate(("verifying", "awaiting_merge", "merged", "done", "done", "escalated",
+                                            "closed"), 1):
+                key = "d3hl/contract-master#" + str(number)
+                record = {"key": key, "phase": phase, "head_sha": str(number) * 40, "reason": "r" + str(number),
+                          "url": "https://github.com/d3hl/contract-master/pull/" + str(number), **bulky}
+                db.execute("INSERT INTO pr_reviews(key,data) VALUES(?,?)", (key, json.dumps(record)))
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, "-m", "contract_master", "--registry", str(self.registry),
+                               "--database", str(self.database), *args],
+                              cwd=str(ROOT), capture_output=True, text=True, timeout=60)
+
+    def test_rows_carry_only_the_summary_fields_and_closed_records_are_counted(self):
+        run = self.run_cli("review-list", "--summary")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        result = json.loads(run.stdout)["result"]
+        self.assertEqual([row["phase"] for row in result["rows"]], ["verifying", "awaiting_merge", "merged"])
+        self.assertEqual(result["rows"][0], {"key": "d3hl/contract-master#1", "phase": "verifying",
+                                             "head_sha": "1" * 12, "reason": "r1",
+                                             "url": "https://github.com/d3hl/contract-master/pull/1"})
+        self.assertEqual(result["closed"], {"done": 2, "escalated": 1, "closed": 1})
+        self.assertLess(len(run.stdout), 2000)
+
+    def test_plain_review_list_still_returns_full_records(self):
+        result = json.loads(self.run_cli("review-list").stdout)["result"]
+        self.assertEqual(len(result), 7)
+        self.assertIn("history", result[0])
+
+    def test_summary_flag_is_review_list_only(self):
+        self.assertTrue(cli.parser().parse_args(["review-list", "--summary"]).summary)
+        self.assertFalse(cli.parser().parse_args(["review-list"]).summary)
+        with self.assertRaises(SystemExit), unittest.mock.patch("sys.stderr"):
+            cli.parser().parse_args(["review-show", "K", "--summary"])
+
+
 class SyntaxSheetTests(unittest.TestCase):
     def test_every_sheet_line_parses_with_its_options(self):
         lines = cli.syntax_sheet().splitlines()
@@ -113,12 +161,16 @@ class SyntaxSheetTests(unittest.TestCase):
 
 class ReconcileSummaryTests(unittest.TestCase):
     OUTCOMES = [
-        {"queued": True, "task_id": "task-1"},
+        {"queued": True, "issue": "D3S-1", "task_id": "task-1"},
         {"queued": False, "issue": "D3S-2", "reason": "Awaiting approval: remove the needs-approval label"},
         {"queued": False, "issue": "D3S-3", "reason": "Awaiting approval: remove the needs-approval label"},
         {"queued": False, "issue": "D3S-4", "reason": "Provider read failed: x", "retry": True},
-        {"queued": False, "task_id": "task-5", "reason": "Existing execution"},
-        {"queued": False, "reason": "Settled in Linear: y"},
+        {"queued": False, "issue": "D3S-5", "task_id": "task-5", "reason": "Existing execution"},
+        {"queued": False, "issue": "D3S-6", "reason": "Settled in Linear: y"},
+        # Reconcile reaches a stored task twice: once from the listing, once from reconsider.
+        {"queued": False, "issue": "D3S-7", "task_id": "task-7", "reason": "Revision already accounted for"},
+        {"queued": False, "issue": "D3S-8", "task_id": "task-8", "reason": "Revision already accounted for"},
+        {"queued": False, "issue": "D3S-7", "task_id": "task-7", "reason": "Revision already accounted for"},
     ]
 
     def test_summary_keeps_every_outcome_and_writes_the_full_output_privately(self):
@@ -130,15 +182,25 @@ class ReconcileSummaryTests(unittest.TestCase):
             self.assertTrue(str(path).startswith(tempfile.gettempdir()))
         finally:
             os.unlink(summary["full_output"])
-        self.assertEqual(summary["total"], 6)
-        self.assertEqual(summary["queued"], ["task-1"])
+        self.assertEqual(summary["total"], 9)
+        self.assertEqual(summary["queued"], ["D3S-1 task-1"])
         self.assertEqual(summary["retry"], ["D3S-4"])
         self.assertEqual(summary["unqueued"]["Awaiting approval: remove the needs-approval label"],
                          ["D3S-2", "D3S-3"])
-        self.assertEqual(summary["unqueued"]["Existing execution"], ["task-5"])
-        self.assertEqual(summary["unqueued"]["Settled in Linear: y"], ["(unnamed)"])
-        listed = len(summary["queued"]) + sum(len(v) for v in summary["unqueued"].values())
-        self.assertEqual(listed, summary["total"])
+        self.assertEqual(summary["unqueued"]["Existing execution"], ["D3S-5"])
+        self.assertEqual(summary["unqueued"]["Settled in Linear: y"], ["D3S-6"])
+        self.assertEqual(summary["unqueued"]["Revision already accounted for"], ["D3S-7", "D3S-8"])
+        names = [name for names in summary["unqueued"].values() for name in names]
+        self.assertNotIn("(unnamed)", names)
+        for reason, group in summary["unqueued"].items():
+            self.assertEqual(len(group), len(set(group)), reason)
+        listed = {outcome["issue"] for outcome in self.OUTCOMES}
+        self.assertEqual({name.split()[0] for name in summary["queued"] + names}, listed)
+
+    def test_an_outcome_without_issue_falls_back_to_its_task(self):
+        summary = cli.summarize_reconcile([{"queued": False, "task_id": "task-9", "reason": "r"}])
+        os.unlink(summary["full_output"])
+        self.assertEqual(summary["unqueued"], {"r": ["task-9"]})
 
     def test_a_failed_summary_file_still_returns_every_outcome(self):
         def refuse(*args, **kwargs):
