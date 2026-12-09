@@ -1,8 +1,7 @@
 # Coordinator token and cost reduction
 
 Manual manager change (`docs/policies/superpowers.md`, "Manual manager changes"),
-one PR per phase. Owner rulings are under "Settled"; D4 and D5 are still open and
-block only the items that name them.
+one PR per phase. Owner rulings are under "Settled"; no decision is open.
 
 ## Evidence
 
@@ -156,7 +155,7 @@ every outcome.
 
 ## Phase 3 — `turn-brief`, then preflight idle-skip
 
-Status: item 1 is in the Phase 3 PR (`contract_master/brief.py`). Item 2 waits on D5.
+Status: item 1 is live (`contract_master/brief.py`). Item 2 is not built (D5).
 On 2026-12-09 the live brief was 111 characters: no active task, open governance
 record, outbox entry or spool file. A turn on that state has nothing to do, which is
 the case item 2 would skip.
@@ -168,7 +167,7 @@ the case item 2 would skip.
    file under `/tmp`. In `COMMANDS`, not `LEASE_COMMANDS`. Tests: `test_cli` case,
    token absence on stdout, fail-closed flag; test_docs asserts the prompt names
    `turn-brief`.
-2. **Preflight idle-skip (P1b), waits on D5.** One
+2. **Preflight idle-skip (P1b), not built (D5).** One
    Python process that takes, uses and ends its own lease in `try/finally`. It never
    flushes, never runs `--live`, `open-pr` or `codex-merge`. It fails toward launching
    Claude on unparsed output, a non-empty outbox, any spool file, any task in
@@ -216,8 +215,11 @@ green.
   seven target-repo and worker-host lessons to documents, then forget them. Set
   `prime.max-memory-chars` to 10000 as a backstop only after the moves: with today's
   25 memories (10.5K characters) the cap drops `verify-owner-actions-live` and
-  `worker-list-remote-asof`, because it cuts in key order, not by importance.
-
-## Still to decide
-
-- **D5 Preflight idle-skip:** build it after `turn-brief`, or stop at `turn-brief`?
+  `worker-list-remote-asof`, because it cuts in key order, not by importance. Done:
+  the seven lessons moved and were forgotten, and the cap is set (#119–#121).
+- **D5 Preflight idle-skip:** stop at `turn-brief`; the idle-skip is not built. An
+  idle turn still runs `reconcile`, which is how new or changed Linear issues are
+  triaged, so a skip based on manager state alone would leave them untriaged. Knowing
+  that Linear has nothing new needs `reconcile` itself or a watermark, and
+  `workflow.md` forbids a watermark that can skip waiting dependencies. The saving is
+  at most one turn a day.
