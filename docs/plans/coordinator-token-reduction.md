@@ -154,6 +154,11 @@ every outcome.
 
 ## Phase 3 — `turn-brief`, then preflight idle-skip
 
+Status: item 1 is in the Phase 3 PR (`contract_master/brief.py`). Item 2 waits on D5.
+On 2026-12-09 the live brief was 111 characters: no active task, open governance
+record, outbox entry or spool file. A turn on that state has nothing to do, which is
+the case item 2 would skip.
+
 1. **`turn-brief` (P1a).** Read-only, through `Store`/`Manager` with
    `transaction(write=False)`. One output with active tasks, review records, outbox
    state, spool files and, per active issue, the latest HANDOFF or verified absence

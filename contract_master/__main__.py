@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from . import context, github, github_app, governance, turns
+from . import brief, context, github, github_app, governance, turns
 from .adapters import Intake, LinearTransport, Orca, latest_handoff, validate_issue
 from .contracts import ContractError, ROOT
 from .manager import Manager
@@ -53,6 +53,7 @@ COMMANDS = {
     "turn-renew": ("lease",),
     "turn-end": ("lease",),
     "turn-check": (),
+    "turn-brief": (),
     "review-refresh": (),
     "review-scan": (),
     "review-list": (),
@@ -118,6 +119,8 @@ def run(args):
     if command == "antigravity-verify":
         from . import antigravity
         return antigravity.run(args.checkout, args.prompt, args.schema, args.output)
+    if command == "turn-brief":
+        return brief.turn_brief(Store(args.database), registry, Orca())
     if command.startswith("turn-"):
         lease = turns.TurnLease(Store(args.database))
         if command == "turn-start":
@@ -184,36 +187,14 @@ def run(args):
     raise ContractError("Unknown command: " + command)
 
 
-TASK_FIELDS = ("phase", "attempt", "blocked", "needs_replan", "output_commit", "workspace", "branch")
-
-
 def list_tasks(store, issue=None):
-    """Compact task rows: no ownership tokens, policy or plan; `show` has the full record."""
     with store.transaction(write=False) as db:
-        rows = db.execute("SELECT id,active,data FROM tasks ORDER BY id").fetchall()
-    result = []
-    for row in rows:
-        task = json.loads(row["data"])
-        identifier = (task.get("issue") or {}).get("identifier")
-        if issue and identifier != issue:
-            continue
-        result.append({"id": row["id"], "issue": identifier, "active": bool(row["active"]),
-                       **{field: task.get(field) for field in TASK_FIELDS}})
-    return result
+        return brief.task_rows(db, issue)
 
 
 def list_outbox(store):
-    """Undelivered outbox entries in send order, with each body cut to 200 characters."""
     with store.transaction(write=False) as db:
-        rows = db.execute("SELECT sequence,key,issue,payload,status FROM outbox "
-                          "WHERE status!='delivered' ORDER BY sequence").fetchall()
-    result = []
-    for row in rows:
-        payload = json.loads(row["payload"])
-        result.append({"sequence": row["sequence"], "key": row["key"], "issue": row["issue"],
-                       "status": row["status"], "kind": payload.get("kind"),
-                       "body": str(payload.get("body") or payload.get("state") or "")[:200]})
-    return result
+        return brief.outbox_rows(db)
 
 
 def summarize_reconcile(outcomes):
