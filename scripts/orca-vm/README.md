@@ -34,7 +34,10 @@ here create, suspend, resume and destroy that sandbox. `scripts/setup.sh` is the
 
 1. `instabox login`, then save the token once:
    `gh auth token | instabox secrets set GH_TOKEN --host github.com --host api.github.com`.
-2. Trust the instabox SSH CA:
+2. Trust the instabox SSH CA. instabox writes its CA file the first time it issues a
+   box certificate, so on a new desktop the file is missing until a box exists. Then the
+   first `create` (or step 6) creates the box, stops with this command and removes the
+   box again; run the command and retry.
    ```sh
    mkdir -p ~/.ssh &&
      grep '^@cert-authority \[ssh.instabox.sh\]:2222 ' \

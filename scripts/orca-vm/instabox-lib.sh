@@ -79,6 +79,8 @@ box_exists() { [ -n "$(box_field "$1" 'd.get("id")')" ]; }
 check_known_hosts() {
   local kh="$HOME/.ssh/known_hosts"
   if ! grep -qF "[${INSTABOX_SSH_HOST}]:${INSTABOX_SSH_PORT}" "$kh" 2>/dev/null; then
+    grep -qF "[${INSTABOX_SSH_HOST}]:${INSTABOX_SSH_PORT}" "$INSTABOX_SSH_DIR/known_hosts" 2>/dev/null ||
+      die "instabox wrote no SSH CA to $INSTABOX_SSH_DIR/known_hosts; run instabox ssh-cert <box> and check instabox login"
     die "~/.ssh/known_hosts does not trust the instabox SSH CA. Add it once with:
   grep '^@cert-authority \\[${INSTABOX_SSH_HOST}\\]:${INSTABOX_SSH_PORT} ' '$INSTABOX_SSH_DIR/known_hosts' >> ~/.ssh/known_hosts"
   fi
