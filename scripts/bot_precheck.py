@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Orca precheck for the Ops watch and PR desk bots: start the agent only when findings change (read-only).
+
+Design: docs/plans/bot-precheck.md. Exit 0 starts the agent, exit 1 skips the run. Findings are short strings
+without timestamps, compared with the last run's set in a state file. A new finding wakes the bot, and so does a
+resolved one, except `merged:` findings, which only age out. `ops` also wakes on the first run on or after 08:00
+Singapore time each day, for the daily summary. Any error prints the reason and exits 0, leaving the state file as
+it was: a broken check wakes the bot rather than hiding a problem.
+
+    python3 scripts/bot_precheck.py ops|prs [--state-dir DIR]
+"""
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+COORDINATOR = "c0e63d16-c147-40b2-bb1b-5698891f2ff0"
+STALE_SECONDS = 26 * 3600
+QUIET_RUNS = ("completed", "running", "dispatched", "skipped_precheck")
+FINE = ("SUCCESS", "NEUTRAL", "SKIPPED")
+BOTS = ("coderabbitai",)
+ZONE = ZoneInfo("Asia/Singapore")
+DAILY_HOUR = 8
+DEFAULT_STATE = Path.home() / ".local/state/contract-master"
+
+
+def orca():
+    return shutil.which("orca") or "/home/d3/.config/orca/cli/bin/orca"
+
+
+def run_command(argv):
+    """Run one read-only command and return its JSON, unwrapping {"ok": true, "result": ...}."""
+    done = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=50, check=True)
+    data = json.loads(done.stdout)
+    if isinstance(data, dict) and "ok" in data:
+        if not data["ok"]:
+            raise RuntimeError(" ".join(argv[:4]) + ": " + done.stdout[:300])
+        return data["result"]
+    return data
+
+
+def ops_findings(run, now):
+    manager = [sys.executable, "-m", "contract_master"]
+    found = {"doctor:" + str(blocker) for blocker in run(manager + ["doctor"])["blockers"]}
+    brief = run(manager + ["turn-brief"])
+    if not brief.get("complete"):
+        found.add("brief:incomplete")
+    for task in brief.get("tasks") or []:
+        finding = "task:{}:{}:a{}".format(task["id"], task.get("phase"), task.get("attempt"))
+        found.add(finding + (":blocked" if task.get("blocked") else "") + (":replan" if task.get("needs_replan") else ""))
+    for review in brief.get("reviews") or []:
+        found.add("review:{}:{}:{}".format(review.get("key"), review.get("phase"), (review.get("head_sha") or "")[:12]))
+    if brief.get("spool"):
+        found.add("spool:" + str(len(brief["spool"])))
+    if not run([orca(), "automations", "show", COORDINATOR, "--json"])["automation"].get("enabled"):
+        found.add("coordinator:disabled")
+    runs = run([orca(), "automations", "runs", "--id", COORDINATOR, "--limit", "1", "--json"])["runs"]
+    if not runs or now - runs[0]["scheduledFor"] / 1000 > STALE_SECONDS:
+        found.add("coordinator:stale")
+    if runs and runs[0].get("status") not in QUIET_RUNS:
+        found.add("coordinator:" + str(runs[0].get("status")))
+    return found
+
+
+def check_state(item):
+    """'failed', 'pending' or None for one statusCheckRollup item (CheckRun or StatusContext)."""
+    if item.get("__typename") == "StatusContext" or "state" in item and "status" not in item:
+        state = item.get("state")
+        return None if state in FINE else "pending" if state in ("PENDING", "EXPECTED") else "failed"
+    if item.get("status") != "COMPLETED":
+        return "pending"
+    return None if item.get("conclusion") in FINE else "failed"
+
+
+def prs_findings(run, repos):
+    found = set()
+    for repo in repos:
+        gh = ["gh", "pr", "list", "--repo", repo]
+        for pr in run(gh + ["--state", "open", "--json", "number,headRefOid,statusCheckRollup,latestReviews"]):
+            states = {check_state(item) for item in pr.get("statusCheckRollup") or []}
+            worst = "failed" if "failed" in states else "pending" if "pending" in states else None
+            if worst:
+                found.add("pr:{}#{}:{}:{}".format(repo, pr["number"], pr["headRefOid"][:12], worst))
+            for review in pr.get("latestReviews") or []:
+                login = (review.get("author") or {}).get("login", "")
+                human = not login.endswith("[bot]") and login not in BOTS
+                if human and review.get("state") == "CHANGES_REQUESTED":
+                    found.add("pr:{}#{}:changes-requested".format(repo, pr["number"]))
+        merged = run(gh + ["--state", "merged", "--search", "head:task/", "--json", "number", "--limit", "10"])
+        found.update("merged:{}#{}".format(repo, pr["number"]) for pr in merged)
+    return found
+
+
+def repos(registry_path):
+    return sorted(json.loads(Path(registry_path).read_text())["repositories"])
+
+
+def decide(mode, findings, state, now):
+    """Return (wake, new_state). `state` is None on the first run."""
+    local = datetime.fromtimestamp(now, ZONE)
+    today = local.strftime("%Y-%m-%d")
+    previous = set((state or {}).get("findings", []))
+    daily = (state or {}).get("daily")
+    resolved = {finding for finding in previous - findings if not finding.startswith("merged:")}
+    daily_due = mode == "ops" and local.hour >= DAILY_HOUR and daily != today
+    wake = state is None or bool(findings - previous) or bool(resolved) or daily_due
+    if daily_due:
+        daily = today
+    return wake, {"findings": sorted(findings), "daily": daily}
+
+
+def main(argv=None, run=None, now=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("mode")
+    parser.add_argument("--state-dir", default=str(DEFAULT_STATE))
+    try:
+        args = parser.parse_args(argv)
+        if args.mode not in ("ops", "prs"):
+            raise ValueError("unknown mode " + repr(args.mode))
+        run = run or run_command
+        now = time.time() if now is None else now
+        path = Path(args.state_dir) / ("bot-precheck-" + args.mode + ".json")
+        state = json.loads(path.read_text()) if path.exists() else None
+        if args.mode == "ops":
+            findings = ops_findings(run, now)
+        else:
+            findings = prs_findings(run, repos(ROOT / "config/registry.json"))
+        wake, new_state = decide(args.mode, findings, state, now)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(new_state, indent=1) + "\n")
+        temporary.replace(path)
+    except (Exception, SystemExit) as exc:  # noqa: BLE001 - any failure must wake the bot, never skip
+        print("bot_precheck: waking the bot after an error: " + repr(exc), file=sys.stderr)
+        return 0
+    print(json.dumps({"wake": wake, "findings": new_state["findings"]}))
+    return 0 if wake else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
