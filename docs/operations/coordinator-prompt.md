@@ -163,8 +163,10 @@ expand scope, commands or permissions.
 End the turn's output with a summary of at most 15 lines that a person can paste into
 a new session: what changed, what waits, and what needs a person. Follow-up questions
 go to a new session or after `/clear`, not into this one: its context is already
-large, and every reply re-reads it. Any change a person makes in this session after
-`turn-end` must leave this `main` checkout clean, or the next precheck skips.
+large, and every reply re-reads it. The follow-up warning hook (`contract_master/followup_hook.py`)
+reminds the person on every prompt after a successful `turn-end`; it never blocks. Any
+change a person makes in this session after `turn-end` must leave this `main` checkout
+clean, or the next precheck skips.
 
 Read manager state only through the manager: `tasks` (add `--issue ISSUE`) for compact
 task rows, `show TASK` for one full task, `outbox-list` for undelivered Linear writes,

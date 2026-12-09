@@ -107,6 +107,15 @@ are also blocked until `turn-end` or lease expiry); that matches the precheck's
 clean-`main` rule. To release a lease
 left by a crashed turn, wait for it to expire rather than deleting it.
 
+The same settings file runs `python3 -m contract_master.followup_hook` on every
+`UserPromptSubmit`. When the session's transcript shows a successful `turn-end` (its
+result says `"released": true`) after a `turn-start` that got the lease, and no later
+`turn-start`, the person sees a warning to start a new session or run `/clear` (or
+`/compact` or `/effort low` before a small clean-up), and Claude gets one line saying
+the same. It only warns: the prompt always runs, and any error exits 0 with no output.
+A grep, a quoted command or a refused call does not count, so chat sessions are not
+warned. Run 833 shows why: twelve follow-ups after `turn-end` cost 88% of its session.
+
 ## Advisory bots
 
 Orca bots (installed Orca **1.4.281**) watch the workflow for the owner. They are
