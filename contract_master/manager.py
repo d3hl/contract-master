@@ -133,6 +133,11 @@ class Manager:
 
     def intake(self, issue):
         """Accept only current, fully fetched snapshots from the trusted intake adapter."""
+        outcome = self._intake(issue)
+        # Every outcome names its Linear issue, so a reconcile summary never shows an unnamed row.
+        return {"issue": issue.get("identifier"), **outcome}
+
+    def _intake(self, issue):
         repo = validate_registered_issue(self.registry, issue)
         if not repo:
             self.invalidate_issue(issue["issue_id"], "Project/repository no longer registered")

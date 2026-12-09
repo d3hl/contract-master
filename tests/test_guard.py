@@ -191,7 +191,9 @@ class GuardTests(unittest.TestCase):
 
     def test_coordinator_prompt_names_the_configured_runner(self):
         runner = json.loads((ROOT / "config/deepseek-runner.json").read_text())
-        prompt = (ROOT / "docs/operations/coordinator-prompt.md").read_text()
+        # The core prompt names the phase file; worker-start lives in its Dispatch section.
+        prompt = "".join((ROOT / "docs/operations" / name).read_text()
+                         for name in ("coordinator-prompt.md", "coordinator-phases.md"))
         self.assertIn(f"--on {runner['environment']}", prompt)
         stale = {"rh1-d3", "alma-worker"} - {runner["environment"]}
         for environment in stale:

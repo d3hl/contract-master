@@ -104,7 +104,7 @@ def parser():
             command.add_argument("--minutes", type=int, default=turns.DEFAULT_MINUTES)
         if name == "bundle":
             command.add_argument("--destination", default=str(ROOT / ".state/context"))
-        if name == "reconcile":
+        if name in ("reconcile", "review-list"):
             command.add_argument("--summary", action="store_true")
         if name == "tasks":
             command.add_argument("--issue")
@@ -207,21 +207,41 @@ def summarize_reconcile(outcomes):
         # Reconcile has already written; never lose its outcomes to a failed summary file.
         return {"summary_failed": str(exc), "outcomes": outcomes}
     queued, retry, unqueued = [], [], {}
+
+    def add(names, name):
+        # Reconcile reaches a stored task twice (project listing, then reconsider): list it once.
+        if name not in names:
+            names.append(name)
+
     for outcome in outcomes:
         name = outcome.get("issue") or outcome.get("task_id") or "(unnamed)"
         if outcome.get("queued"):
-            queued.append(name)
+            # The turn claims a queued task by its ID.
+            add(queued, " ".join(filter(None, (outcome.get("issue"), outcome.get("task_id")))) or name)
             continue
         if outcome.get("retry"):
-            retry.append(name)
-        unqueued.setdefault(outcome.get("reason") or "(no reason)", []).append(name)
+            add(retry, name)
+        add(unqueued.setdefault(outcome.get("reason") or "(no reason)", []), name)
     return {"full_output": path, "total": len(outcomes), "queued": queued, "retry": retry, "unqueued": unqueued}
+
+
+def summarize_reviews(records):
+    """One short row per open governance record; closed records are only counted."""
+    rows, closed = [], {}
+    for record in records:
+        if record.get("phase") in brief.CLOSED_REVIEWS:
+            closed[record["phase"]] = closed.get(record["phase"], 0) + 1
+            continue
+        row = {field: record.get(field) for field in brief.REVIEW_FIELDS}
+        row["head_sha"] = (row["head_sha"] or "")[:12] or None
+        rows.append(row)
+    return {"rows": rows, "closed": closed}
 
 
 def syntax_sheet():
     """Markdown command sheet for the coordinator prompt, generated from COMMANDS and LEASE_COMMANDS."""
-    options = {"reconcile": " [--summary]", "tasks": " [--issue ISSUE]", "turn-start": " [--minutes N]",
-               "turn-renew": " [--minutes N]", "bundle": " [--destination DIR]"}
+    options = {"reconcile": " [--summary]", "review-list": " [--summary]", "tasks": " [--issue ISSUE]",
+               "turn-start": " [--minutes N]", "turn-renew": " [--minutes N]", "bundle": " [--destination DIR]"}
     lines = []
     for name, positionals in COMMANDS.items():
         words = [name, *(argument.upper() for argument in positionals)]
@@ -342,7 +362,7 @@ def review_commands(store, registry, args):
     if args.command == "review-scan":
         return review_scan(store, registry, args)
     if args.command == "review-list":
-        return engine.list()
+        return summarize_reviews(engine.list()) if args.summary else engine.list()
     if args.command == "review-show":
         record = engine.get(args.key)
         if not record:
