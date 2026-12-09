@@ -4,13 +4,16 @@
 Design: docs/plans/bot-precheck.md. Exit 0 starts the agent, exit 1 skips the run. Findings are short strings
 without timestamps, compared with the last run's set in a state file. A new finding wakes the bot, and so does a
 resolved one, except `merged:` findings, which only age out. `ops` also wakes on the first run on or after 08:00
-Singapore time each day, for the daily summary. Any error prints the reason and exits 0, leaving the state file as
-it was: a broken check wakes the bot rather than hiding a problem.
+Singapore time each day, for the daily summary. `ops` also reports Orca version skew between the coordinator host
+(RH3) and the worker host (RH1, CLI and worker app) and every Orca skill that `orca skills update --dry-run` would
+change on either host; an unreachable RH1 is one finding, not an error. Any other error prints the reason and
+exits 0, leaving the state file as it was: a broken check wakes the bot rather than hiding a problem.
 
     python3 scripts/bot_precheck.py ops|prs [--state-dir DIR]
 """
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -30,14 +33,19 @@ DAILY_HOUR = 8
 DEFAULT_STATE = Path.home() / ".local/state/contract-master"
 BUDGET_SECONDS = 100  # under the automation's --precheck-timeout 120: Orca skips a run whose precheck times out
 COMMAND_SECONDS = 50
+RH1 = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "rh1-worker"]
+RH1_CLI = ".config/orca/cli/bin/orca"  # relative to the home directory ssh starts in
+RH1_APP = "/opt/contract-master-worker/orca-app/orca-ide"  # serves the workers (docs/operations/worker-host.md)
+SKILLS_DRY_RUN = "skills update --all --dry-run --json"
+VERSION = re.compile(r"\d+\.\d+\.\d+")
 
 
 def orca():
     return shutil.which("orca") or "/home/d3/.config/orca/cli/bin/orca"
 
 
-def run_command(argv, deadline):
-    """Run one read-only command and return its JSON, unwrapping {"ok": true, "result": ...}.
+def run_command(argv, deadline, text=False):
+    """Run one read-only command and return its JSON, unwrapping {"ok": true, "result": ...}, or its stdout if `text`.
 
     `deadline` is a time.monotonic() value; a command never runs past it, so the script fails (and wakes the bot)
     before Orca's precheck timeout, which would skip the run instead.
@@ -47,6 +55,8 @@ def run_command(argv, deadline):
         raise TimeoutError("precheck time budget spent before: " + " ".join(argv[:4]))
     done = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=min(COMMAND_SECONDS, remaining),
                           check=True)
+    if text:
+        return done.stdout
     data = json.loads(done.stdout)
     if isinstance(data, dict) and "ok" in data:
         if not data["ok"]:
@@ -77,6 +87,39 @@ def ops_findings(run, now):
         found.add("coordinator:stale")
     if runs and runs[0].get("status") not in QUIET_RUNS:
         found.add("coordinator:" + str(runs[0].get("status")))
+    return found
+
+
+def versions(output, count):
+    found = [match.group(0) for match in map(VERSION.search, output.splitlines()) if match]
+    if len(found) != count:
+        raise ValueError("expected {} Orca versions, got: {!r}".format(count, output[:200]))
+    return found
+
+
+def skill_findings(host, plan):
+    found = {"skills:{}:{}:not-installed".format(host, name) for name in plan.get("notInstalled") or []}
+    for skill in plan["plan"]["skills"]:
+        found.update("skills:{}:{}:{}".format(host, skill["name"], op["kind"])
+                     for op in skill["ops"] if op["kind"] != "keep")
+    return found
+
+
+def host_findings(run):
+    """Orca version skew across RH3 and RH1, and pending skill updates on each host (read-only)."""
+    rh3 = versions(run([orca(), "--version"], text=True), 1)[0]
+    found = skill_findings("rh3", run([orca()] + SKILLS_DRY_RUN.split()))
+    try:
+        rh1_cli, rh1_app = versions(run(RH1 + [RH1_CLI + " --version; " + RH1_APP + " --version"], text=True), 2)
+        found |= skill_findings("rh1", run(RH1 + [RH1_CLI + " " + SKILLS_DRY_RUN]))
+    except subprocess.TimeoutExpired:
+        return found | {"host:rh1:unreachable"}
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode != 255:  # ssh's own failure; anything else is a real error and wakes the bot
+            raise
+        return found | {"host:rh1:unreachable"}
+    if len({rh3, rh1_cli, rh1_app}) > 1:
+        found.add("orca:skew:rh3={},rh1-cli={},rh1-app={}".format(rh3, rh1_cli, rh1_app))
     return found
 
 
@@ -136,12 +179,12 @@ def main(argv=None, run=None, now=None):
         if args.mode not in ("ops", "prs"):
             raise ValueError("unknown mode " + repr(args.mode))
         deadline = time.monotonic() + BUDGET_SECONDS
-        run = run or (lambda argv: run_command(argv, deadline))
+        run = run or (lambda argv, text=False: run_command(argv, deadline, text))
         now = time.time() if now is None else now
         path = Path(args.state_dir) / ("bot-precheck-" + args.mode + ".json")
         state = json.loads(path.read_text()) if path.exists() else None
         if args.mode == "ops":
-            findings = ops_findings(run, now)
+            findings = ops_findings(run, now) | host_findings(run)
         else:
             findings = prs_findings(run, repos(ROOT / "config/registry.json"))
         wake, new_state = decide(args.mode, findings, state, now)
