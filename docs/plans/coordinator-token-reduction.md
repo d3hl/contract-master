@@ -128,6 +128,14 @@ rule and the lazy orchestration fetch; existing pinned strings stay green.
 
 ## Phase 2 — Bounded outputs and a CLI syntax sheet
 
+Status: in the Phase 2 PR. Two read-only commands were added beyond the list below,
+because the sqlite ban needs replacements: in the four baseline sessions the
+coordinator ran raw `sqlite3` 58 times (106 KB of output), mostly to find tasks by
+issue and to read pending outbox rows. `tasks [--issue ISSUE]` lists compact task rows
+without tokens or policy; `outbox-list` lists undelivered entries with bodies cut to
+200 characters. If the `--summary` file cannot be written, `reconcile` still returns
+every outcome.
+
 1. **`latest-handoff ISSUE` (P4a).** Read-only manager command. Pages through all
    comments with the existing adapter; returns the newest HANDOFF-marked comment and a
    comment count; fails closed on a partial read. Registered in `COMMANDS`, not in

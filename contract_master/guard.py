@@ -44,6 +44,8 @@ WRAPPER_VALUE_OPTIONS = {
     "exec": {"-a"},
 }
 WRAPPERS = set(WRAPPER_VALUE_OPTIONS) | {"command", "nohup", "setsid"}
+RAW_DATABASE = ("Blocked raw access to the manager database: it bypasses the manager's fenced transactions. "
+                "Use the read-only commands `tasks`, `show TASK`, `outbox-list`, `review-list` or `review-show KEY`.")
 LINEAR_WRITE = "Blocked a Linear write: coordinator turns write Linear only through the manager outbox (flush-one)."
 HANDOFF = ("Coordinator turns hand implementation and testing to DeepSeek through Orca, "
            "verification to Antigravity (antigravity-verify) and merge to the Codex App; "
@@ -153,7 +155,7 @@ def _check_command(command, root):
     try:
         parts = segments(command)
     except ValueError:
-        if any(word in command for word in ("worker-start", "git", "gh ", "linear")):
+        if any(word in command for word in ("worker-start", "git", "gh ", "linear", "sqlite")):
             return "Blocked a command the coordinator guard cannot parse. Rewrite it as plain commands."
         return None
     for words in parts:
@@ -168,6 +170,8 @@ def _check_words(words, root):
     if not words:
         return None
     program = _program(words)
+    if _touches_database(words, program):
+        return RAW_DATABASE
     if program == "git" and _git_subcommand(words) in ("commit", "push"):
         return "Blocked git " + _git_subcommand(words) + ". " + HANDOFF
     if program == "gh" and _after(words, "gh")[:2] == ["pr", "merge"]:
@@ -186,6 +190,17 @@ def _check_words(words, root):
     if _is_worker_start(words):
         return _check_worker_start(words, root)
     return None
+
+
+def _touches_database(words, program):
+    """sqlite3 itself, or any other program naming the manager database; the manager CLI may name it."""
+    if program == "sqlite3":
+        return True
+    if not any("manager.sqlite3" in word for word in words):
+        return False
+    manager_cli = program and program.startswith("python") and "-m" in words \
+        and words[words.index("-m") + 1:words.index("-m") + 2] == ["contract_master"]
+    return not manager_cli
 
 
 def _is_env_assignment(word):

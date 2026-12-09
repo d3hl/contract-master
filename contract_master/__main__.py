@@ -1,11 +1,13 @@
 """One-shot manager operations; the Orca coordinator drives every next action."""
 import argparse
 import json
+import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from . import context, github, github_app, governance, turns
-from .adapters import Intake, LinearTransport, Orca, validate_issue
+from .adapters import Intake, LinearTransport, Orca, latest_handoff, validate_issue
 from .contracts import ContractError, ROOT
 from .manager import Manager
 from .outbox import Outbox, SendNotAttempted
@@ -22,10 +24,13 @@ COMMANDS = {
     "flush-one": (),
     "recover-not-sent": ("file",),
     "validate-issue": ("issue",),
+    "latest-handoff": ("issue",),
     "export-handoffs": (),
     "intake": ("file",),
     "inspect-checkout": ("task", "workspace", "commit"),
     "show": ("task",),
+    "tasks": (),
+    "outbox-list": (),
     "claim": ("task", "owner", "workspace", "branch"),
     "pin-context": REPORT,
     "plan": REPORT,
@@ -98,6 +103,10 @@ def parser():
             command.add_argument("--minutes", type=int, default=turns.DEFAULT_MINUTES)
         if name == "bundle":
             command.add_argument("--destination", default=str(ROOT / ".state/context"))
+        if name == "reconcile":
+            command.add_argument("--summary", action="store_true")
+        if name == "tasks":
+            command.add_argument("--issue")
     return root
 
 
@@ -156,7 +165,14 @@ def run(args):
     if command == "export-handoffs":
         return manager.export_handoffs()
     if command == "reconcile":
-        return Intake(manager, Orca(), registry["linear_workspace"]).reconcile()
+        outcomes = Intake(manager, Orca(), registry["linear_workspace"]).reconcile()
+        return summarize_reconcile(outcomes) if args.summary else outcomes
+    if command == "tasks":
+        return list_tasks(manager.store, args.issue)
+    if command == "outbox-list":
+        return list_outbox(manager.store)
+    if command == "latest-handoff":
+        return latest_handoff(Orca().issue(args.issue, registry["linear_workspace"]))
     if command == "flush":
         return Outbox(manager.store).flush_all(LinearTransport(Orca(), registry["linear_workspace"]))
     if command == "flush-one":
@@ -166,6 +182,74 @@ def run(args):
     if command == "validate-issue":
         return validate_issue(registry, Orca().issue(args.issue, registry["linear_workspace"]))
     raise ContractError("Unknown command: " + command)
+
+
+TASK_FIELDS = ("phase", "attempt", "blocked", "needs_replan", "output_commit", "workspace", "branch")
+
+
+def list_tasks(store, issue=None):
+    """Compact task rows: no ownership tokens, policy or plan; `show` has the full record."""
+    with store.transaction(write=False) as db:
+        rows = db.execute("SELECT id,active,data FROM tasks ORDER BY id").fetchall()
+    result = []
+    for row in rows:
+        task = json.loads(row["data"])
+        identifier = (task.get("issue") or {}).get("identifier")
+        if issue and identifier != issue:
+            continue
+        result.append({"id": row["id"], "issue": identifier, "active": bool(row["active"]),
+                       **{field: task.get(field) for field in TASK_FIELDS}})
+    return result
+
+
+def list_outbox(store):
+    """Undelivered outbox entries in send order, with each body cut to 200 characters."""
+    with store.transaction(write=False) as db:
+        rows = db.execute("SELECT sequence,key,issue,payload,status FROM outbox "
+                          "WHERE status!='delivered' ORDER BY sequence").fetchall()
+    result = []
+    for row in rows:
+        payload = json.loads(row["payload"])
+        result.append({"sequence": row["sequence"], "key": row["key"], "issue": row["issue"],
+                       "status": row["status"], "kind": payload.get("kind"),
+                       "body": str(payload.get("body") or payload.get("state") or "")[:200]})
+    return result
+
+
+def summarize_reconcile(outcomes):
+    """Every outcome grouped by reason; the full output goes to a private file under the temp directory."""
+    try:
+        handle, path = tempfile.mkstemp(prefix="contract-master-reconcile-", suffix=".json")
+        with os.fdopen(handle, "w") as stream:
+            json.dump(outcomes, stream, indent=2)
+    except OSError as exc:
+        # Reconcile has already written; never lose its outcomes to a failed summary file.
+        return {"summary_failed": str(exc), "outcomes": outcomes}
+    queued, retry, unqueued = [], [], {}
+    for outcome in outcomes:
+        name = outcome.get("issue") or outcome.get("task_id") or "(unnamed)"
+        if outcome.get("queued"):
+            queued.append(name)
+            continue
+        if outcome.get("retry"):
+            retry.append(name)
+        unqueued.setdefault(outcome.get("reason") or "(no reason)", []).append(name)
+    return {"full_output": path, "total": len(outcomes), "queued": queued, "retry": retry, "unqueued": unqueued}
+
+
+def syntax_sheet():
+    """Markdown command sheet for the coordinator prompt, generated from COMMANDS and LEASE_COMMANDS."""
+    options = {"reconcile": " [--summary]", "tasks": " [--issue ISSUE]", "turn-start": " [--minutes N]",
+               "turn-renew": " [--minutes N]", "bundle": " [--destination DIR]"}
+    lines = []
+    for name, positionals in COMMANDS.items():
+        words = [name, *(argument.upper() for argument in positionals)]
+        if name in ("prepare-dispatch", "open-pr", "codex-merge", "review-merge"):
+            words.append("[--live]")
+        if name in LEASE_COMMANDS:
+            words.append("--lease LEASE")
+        lines.append("- `" + " ".join(words) + options.get(name, "") + "`")
+    return "\n".join(lines) + "\n"
 
 
 def github_writes(manager, registry, args):

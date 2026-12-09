@@ -93,7 +93,10 @@ During a turn the guard (exit 2 blocks the call and tells Claude why):
 - blocks `--agent claude…`/`--provider claude…`, so no work goes to another Claude;
 - allows `worker-start` only with `--on <environment> --agent <agent>` of an enabled
   DeepSeek runner referenced by `config/registry.json`, and fails closed when the
-  registry cannot be read.
+  registry cannot be read;
+- blocks `sqlite3` and any other program that names `.state/manager.sqlite3`, except
+  the manager CLI itself; read state with `tasks`, `show`, `outbox-list`,
+  `review-list` and `review-show`.
 
 A refused `worker-start` never reached Orca: no Dispatch exists, so fix the flags and
 start once. A manual coordinator turn is guarded the same way once it runs
