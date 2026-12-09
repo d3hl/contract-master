@@ -83,8 +83,10 @@ Findings:
   `agent-harnesses`, `claude-artifacts`, `cloudflare` and `cloudflare-portal`. Phase 1
   item 4 makes that a reviewed, checked-in setting.
 
-Method: a read-only script over the session JSONL files that deduplicates usage by
-request ID. It is not committed; rerun it for the Phase 4 comparison.
+Method: `scripts/coordinator_cost.py`, a read-only script over the session JSONL files
+that deduplicates usage by request ID and splits each session at its first `turn-end`.
+Run it from the coordinator checkout (`python3 scripts/coordinator_cost.py`) for the
+Phase 4 comparison; rows with no `turn-end` are sessions that never closed a turn.
 
 ## Phase 1 — Quick wins: docs and settings
 

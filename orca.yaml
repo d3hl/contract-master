@@ -1,0 +1,16 @@
+scripts:
+  setup: ./scripts/setup.sh
+
+environmentRecipes:
+  - id: instabox
+    name: instabox sandbox
+    create: ./scripts/orca-vm/instabox-create.sh
+    suspend: ./scripts/orca-vm/instabox-suspend.sh
+    resume: ./scripts/orca-vm/instabox-resume.sh
+    destroy: ./scripts/orca-vm/instabox-destroy.sh
+    timeoutSeconds:
+      create: 600
+      suspend: 120
+      resume: 300
+      destroy: 120
+    passEnv: ['INSTABOX_*']
