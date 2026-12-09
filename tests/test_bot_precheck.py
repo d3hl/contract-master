@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from datetime import datetime
@@ -22,7 +23,7 @@ HOUR = 3600
 
 def fake(responses):
     """A `run` that answers by the first key contained in the joined argv."""
-    def run(argv):
+    def run(argv, text=False):
         joined = " ".join(argv)
         for key, value in responses.items():
             if key in joined:
@@ -33,9 +34,28 @@ def fake(responses):
     return run
 
 
+def skills(*ops_by_skill, not_installed=()):
+    """`orca skills update --all --dry-run --json` output: (name, kind) pairs, one op each."""
+    return {"executed": False, "notInstalled": list(not_installed), "plan": {"skills": [
+        {"name": name, "ops": [{"path": "/x/" + name, "kind": kind}]} for name, kind in ops_by_skill]}}
+
+
+QUIET_HOSTS = {
+    "ssh -o BatchMode=yes -o ConnectTimeout=10 rh1-worker .config/orca/cli/bin/orca --version": "1.4.302\n1.4.302\n",
+    "rh1-worker .config/orca/cli/bin/orca skills update": skills(("orca-cli", "keep")),
+    "orca --version": "1.4.302\n",
+    "orca skills update --all --dry-run --json": skills(("orca-cli", "keep")),
+}
+
+
+def hosts(**overrides):
+    """Quiet hosts with some answers replaced; keys keep QUIET_HOSTS' order, which checks RH1 commands first."""
+    return fake({**QUIET_HOSTS, **overrides})
+
+
 def ops(blockers=(), tasks=(), reviews=(), spool=(), complete=True, enabled=True, last_run=NOW - HOUR,
-        status="completed"):
-    return fake({
+        status="completed", host_overrides=None):
+    return fake({**QUIET_HOSTS, **(host_overrides or {}),
         "contract_master doctor": {"blockers": list(blockers)},
         "contract_master turn-brief": {"complete": complete, "tasks": list(tasks), "reviews": list(reviews),
                                        "outbox": [], "spool": list(spool)},
@@ -110,6 +130,40 @@ class FindingTests(unittest.TestCase):
         self.assertEqual(repos, sorted(repos))
 
 
+class HostFindingTests(unittest.TestCase):
+    RH1_VERSIONS = "ssh -o BatchMode=yes -o ConnectTimeout=10 rh1-worker .config/orca/cli/bin/orca --version"
+    RH1_SKILLS = "rh1-worker .config/orca/cli/bin/orca skills update"
+
+    def test_matching_versions_and_kept_skills_have_no_findings(self):
+        self.assertEqual(precheck.host_findings(hosts()), set())
+
+    def test_version_skew_names_every_component(self):
+        run = hosts(**{self.RH1_VERSIONS: "Orca 1.4.299\n1.4.274\n"})
+        self.assertEqual(precheck.host_findings(run),
+                         {"orca:skew:rh3=1.4.302,rh1-cli=1.4.299,rh1-app=1.4.274"})
+
+    def test_skill_changes_and_missing_skills_per_host(self):
+        run = hosts(**{
+            "orca skills update --all --dry-run --json": skills(("orca-cli", "keep"), ("orca-linear", "replace"),
+                                                                ("orca-linear", "replace")),
+            self.RH1_SKILLS: skills(("orchestration", "keep"), not_installed=["orca-cli"]),
+        })
+        self.assertEqual(precheck.host_findings(run),
+                         {"skills:rh3:orca-linear:replace", "skills:rh1:orca-cli:not-installed"})
+
+    def test_unreachable_rh1_is_one_finding_not_an_error(self):
+        run = hosts(**{self.RH1_VERSIONS: subprocess.CalledProcessError(255, "ssh"),
+                       self.RH1_SKILLS: subprocess.CalledProcessError(255, "ssh")})
+        self.assertEqual(precheck.host_findings(run), {"host:rh1:unreachable"})
+
+    def test_local_failure_still_raises(self):
+        with self.assertRaises(RuntimeError):
+            precheck.host_findings(hosts(**{"orca --version": RuntimeError("orca missing")}))
+
+    def test_run_command_text_mode_returns_stdout(self):
+        self.assertEqual(precheck.run_command(["echo", "1.4.302"], deadline=10 ** 12, text=True), "1.4.302\n")
+
+
 class DecideTests(unittest.TestCase):
     def test_decide_wakes_on_new_and_resolved_but_not_on_aged_out_merged(self):
         state = {"findings": ["merged:r#1", "pr:r#2:abc:pending"], "daily": "2026-12-09"}
@@ -148,6 +202,12 @@ class MainTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.main(directory)
             self.assertEqual(self.main(directory)[0], 1)
+
+    def test_main_ops_wakes_on_new_skew(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.main(directory, "ops", ops())
+            skewed = ops(host_overrides={HostFindingTests.RH1_VERSIONS: "1.4.302\n1.4.274\n"})
+            self.assertEqual(self.main(directory, "ops", skewed)[0], 0)
 
     def test_main_ops_after_daily_and_quiet_skips(self):
         with tempfile.TemporaryDirectory() as directory:
