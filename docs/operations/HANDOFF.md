@@ -35,7 +35,6 @@ lives in Linear and the manager database.
 ## Next action
 
 - I-3 is complete: D3S-175 to D3S-179 and D3S-181 are merged (#102, #103, #105–#108).
-- Coordinator token plan ([plan](../plans/coordinator-token-reduction.md)): phases 1–3
-  are merged (#119–#125; D5 stops at `turn-brief`). Phase 4 (D1) is next: run 2
-  coordinator turns with `--effort medium` on Opus 5.5, compare with the Phase 0
-  baseline, then keep or revert and record it in `config/orca-automation.json` `notes`.
+- [Token plan](../plans/coordinator-token-reduction.md) phases 1–3 merged (#119–#125).
+  Next, Phase 4 (D1): 2 coordinator turns at `--effort medium`, compare with the Phase 0
+  baseline, keep or revert, and record it in `config/orca-automation.json` `notes`.
