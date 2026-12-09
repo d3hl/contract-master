@@ -28,15 +28,25 @@ BOTS = ("coderabbitai",)
 ZONE = ZoneInfo("Asia/Singapore")
 DAILY_HOUR = 8
 DEFAULT_STATE = Path.home() / ".local/state/contract-master"
+BUDGET_SECONDS = 100  # under the automation's --precheck-timeout 120: Orca skips a run whose precheck times out
+COMMAND_SECONDS = 50
 
 
 def orca():
     return shutil.which("orca") or "/home/d3/.config/orca/cli/bin/orca"
 
 
-def run_command(argv):
-    """Run one read-only command and return its JSON, unwrapping {"ok": true, "result": ...}."""
-    done = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=50, check=True)
+def run_command(argv, deadline):
+    """Run one read-only command and return its JSON, unwrapping {"ok": true, "result": ...}.
+
+    `deadline` is a time.monotonic() value; a command never runs past it, so the script fails (and wakes the bot)
+    before Orca's precheck timeout, which would skip the run instead.
+    """
+    remaining = deadline - time.monotonic()
+    if remaining < 1:
+        raise TimeoutError("precheck time budget spent before: " + " ".join(argv[:4]))
+    done = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=min(COMMAND_SECONDS, remaining),
+                          check=True)
     data = json.loads(done.stdout)
     if isinstance(data, dict) and "ok" in data:
         if not data["ok"]:
@@ -53,7 +63,8 @@ def ops_findings(run, now):
         found.add("brief:incomplete")
     for task in brief.get("tasks") or []:
         finding = "task:{}:{}:a{}".format(task["id"], task.get("phase"), task.get("attempt"))
-        found.add(finding + (":blocked" if task.get("blocked") else "") + (":replan" if task.get("needs_replan") else ""))
+        finding += ":blocked" if task.get("blocked") else ""
+        found.add(finding + (":replan" if task.get("needs_replan") else ""))
     for review in brief.get("reviews") or []:
         found.add("review:{}:{}:{}".format(review.get("key"), review.get("phase"), (review.get("head_sha") or "")[:12]))
     if brief.get("spool"):
@@ -61,7 +72,8 @@ def ops_findings(run, now):
     if not run([orca(), "automations", "show", COORDINATOR, "--json"])["automation"].get("enabled"):
         found.add("coordinator:disabled")
     runs = run([orca(), "automations", "runs", "--id", COORDINATOR, "--limit", "1", "--json"])["runs"]
-    if not runs or now - runs[0]["scheduledFor"] / 1000 > STALE_SECONDS:
+    started = runs[0].get("scheduledFor") or runs[0].get("createdAt") or 0 if runs else 0
+    if now - started / 1000 > STALE_SECONDS:
         found.add("coordinator:stale")
     if runs and runs[0].get("status") not in QUIET_RUNS:
         found.add("coordinator:" + str(runs[0].get("status")))
@@ -123,7 +135,8 @@ def main(argv=None, run=None, now=None):
         args = parser.parse_args(argv)
         if args.mode not in ("ops", "prs"):
             raise ValueError("unknown mode " + repr(args.mode))
-        run = run or run_command
+        deadline = time.monotonic() + BUDGET_SECONDS
+        run = run or (lambda argv: run_command(argv, deadline))
         now = time.time() if now is None else now
         path = Path(args.state_dir) / ("bot-precheck-" + args.mode + ".json")
         state = json.loads(path.read_text()) if path.exists() else None

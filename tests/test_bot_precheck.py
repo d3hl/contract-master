@@ -69,6 +69,20 @@ class FindingTests(unittest.TestCase):
             "task:task-2:planning:a1:replan", "review:d3hl/x#5:verifying:abcdef123456", "spool:2",
             "coordinator:dispatch_failed"})
 
+    def test_run_without_scheduled_for_uses_created_at(self):
+        run = fake({
+            "contract_master doctor": {"blockers": []},
+            "contract_master turn-brief": {"complete": True, "tasks": [], "reviews": [], "spool": []},
+            "automations show": {"automation": {"enabled": True}},
+            "automations runs": {"runs": [{"status": "completed", "scheduledFor": None,
+                                           "createdAt": (NOW - HOUR) * 1000}]},
+        })
+        self.assertEqual(precheck.ops_findings(run, NOW), set())
+
+    def test_command_past_the_deadline_is_not_started(self):
+        with self.assertRaises(TimeoutError):
+            precheck.run_command(["false"], deadline=0)
+
     def test_incomplete_brief_is_a_finding(self):
         self.assertEqual(precheck.ops_findings(ops(complete=False), NOW), {"brief:incomplete"})
 
