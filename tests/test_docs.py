@@ -8,6 +8,15 @@ def read(path):
     return (ROOT / path).read_text()
 
 
+class BotPrecheckDocsTests(unittest.TestCase):
+    def test_orca_md_records_the_bot_prechecks(self):
+        text = " ".join(read("docs/operations/orca.md").split())
+        self.assertIn("scripts/bot_precheck.py ops", text)
+        self.assertIn("scripts/bot_precheck.py prs", text)
+        self.assertIn("skipped_precheck", text)
+        self.assertIn("only before scheduled runs", text)
+
+
 class VerifierDocsTests(unittest.TestCase):
     def test_coordinator_prompt_runs_antigravity_through_the_wrapper(self):
         prompt = read("docs/operations/coordinator-prompt.md")
