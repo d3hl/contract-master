@@ -1,4 +1,4 @@
-# HANDOFF — current state (2026-12-07)
+# HANDOFF — current state (2026-12-09)
 
 Only what is true now. Dated history is in [history.md](history.md); per-task HANDOFF
 lives in Linear and the manager database.
@@ -13,8 +13,6 @@ lives in Linear and the manager database.
 ## Open blockers
 
 - None for the coordinator.
-- Manager records for D3S-166 (`awaiting_review`) and D3S-169 (`planning`) stay active,
-  blocked "Issue is closed"; both issues are Done. D3S-179 adds the settle path.
 - Governance record `d3hl/contract-master#70` is `escalated` (the owner merged the PR on
   2026-11-25); escalated records are final for automation.
 - Ownership rows of finished tasks are kept; reconcile before any cleanup.
@@ -36,5 +34,8 @@ lives in Linear and the manager database.
 
 ## Next action
 
-- I-3 Wave 1: D3S-175 and D3S-176 are merged (#102, #103); D3S-177 is in progress.
-  Wave 2: D3S-178, then D3S-179.
+- I-3 is complete: D3S-175 to D3S-179 and D3S-181 are merged (#102, #103, #105–#108).
+- Coordinator token plan ([plan](../plans/coordinator-token-reduction.md)): phases 1–3
+  are merged (#119–#125; D5 stops at `turn-brief`). Phase 4 (D1) is next: run 2
+  coordinator turns with `--effort medium` on Opus 5.5, compare with the Phase 0
+  baseline, then keep or revert and record it in `config/orca-automation.json` `notes`.
