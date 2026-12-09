@@ -19,6 +19,13 @@ def assistant(request, usage, command=None, model="claude-opus-5-5"):
             "message": {"model": model, "usage": usage, "content": content}}
 
 
+def granted(request, lease="0adf94c6bbd5c1b7651a0c3a"):
+    """The tool result of a turn-start call that got the lease."""
+    output = json.dumps({"ok": True, "result": {"lease": lease, "expires": "2026-12-08T21:33:43+00:00"}}, indent=2)
+    return {"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "t-" + request, "content": output}]}}
+
+
 def usage(read, write, out, ttl="1h"):
     return {"input_tokens": 1, "cache_read_input_tokens": read, "cache_creation_input_tokens": write,
             "cache_creation": {"ephemeral_" + ttl + "_input_tokens": write}, "output_tokens": out}
@@ -56,14 +63,15 @@ class CoordinatorCostTests(unittest.TestCase):
             self.assertIsNone(row["turn_end_request"])
             self.assertAlmostEqual(row["usd_turn"], 5.000004, places=5)
             self.assertEqual(row["usd_after"], 0)
-            self.write(directory, "turn", [assistant("r1", usage(0, 10, 0), "python3 -m contract_master turn-start")])
+            self.write(directory, "turn", [assistant("r1", usage(0, 10, 0), "python3 -m contract_master turn-start"),
+                                           granted("r1")])
             names = [row["session"] for row in cost.sessions(Path(directory), limit=10)]
         self.assertEqual(names, ["turn"])
 
     def test_resumed_session_counts_each_request_once(self):
         """A resumed session copies the original's requests into its own transcript."""
         with tempfile.TemporaryDirectory() as directory:
-            first = [assistant("r1", usage(0, 1000000, 0), "python3 -m contract_master turn-start"),
+            first = [assistant("r1", usage(0, 1000000, 0), "python3 -m contract_master turn-start"), granted("r1"),
                      assistant("r2", usage(0, 0, 0), "python3 -m contract_master turn-end L")]
             for event in first:
                 event["timestamp"] = "2026-12-08T15:55:00Z"
@@ -79,6 +87,29 @@ class CoordinatorCostTests(unittest.TestCase):
         self.assertAlmostEqual(rows["resumed"]["usd_turn"], 0)
         self.assertAlmostEqual(rows["resumed"]["usd_after"], 8.000004, places=5)
         self.assertIn("| 1 (0) |", cost.table([rows["resumed"]]))
+
+    def test_only_sessions_whose_turn_start_got_the_lease_count(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.write(directory, "chained", [assistant(
+                "r1", usage(0, 10, 0), "git fetch -q origin && python3 -m contract_master turn-start 2>&1"), granted("r1")])
+            self.write(directory, "newline", [
+                assistant("r2", usage(0, 10, 0), "date\npython3 -m contract_master turn-start"), granted("r2")])
+            refused = granted("r6")
+            refused["message"]["content"][0]["content"] = "Exit code 1\n{\"ok\": false, \"error\": \"lease held\"}"
+            self.write(directory, "refused", [
+                assistant("r6", usage(0, 10, 0), "python3 -m contract_master turn-start"), refused])
+            # A chat session whose script quotes the command: it matches, but no lease comes back.
+            quoted = granted("r3")
+            quoted["message"]["content"][0]["content"] = "AssertionError: Lists differ\nFAILED (failures=1)"
+            self.write(directory, "quoted", [assistant("r3", usage(0, 10, 0),
+                                                       "python3 - <<'EOF'\nx = '&& python3 -m contract_master turn-start'\nEOF"),
+                                             quoted])
+            self.write(directory, "grep", [assistant("r4", usage(0, 10, 0), "grep -n turn-start docs/operations/orca.md")])
+            text = assistant("r5", usage(0, 10, 0))
+            text["message"]["content"] = [{"type": "text", "text": "python3 -m contract_master turn-start"}]
+            self.write(directory, "text", [text])
+            names = sorted(row["session"] for row in cost.sessions(Path(directory), limit=10))
+        self.assertEqual(names, ["chained", "newline"])
 
     def test_default_directory_follows_the_checkout_path(self):
         self.assertEqual(cost.default_directory(Path("/home/d3/orca/workspaces/Main/contract-master")).name,

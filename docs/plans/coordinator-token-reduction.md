@@ -87,7 +87,9 @@ that deduplicates usage by request ID and splits each session at its first `turn
 Deduplication spans sessions: a resumed session copies the earlier transcript, so each
 request is credited to the session that started (then ended) first. Before this fix,
 three resumed pairs on 2026-12-08 counted 198 requests twice; a `turn-end` column of
-0 means the turn ended in the session that was resumed.
+0 means the turn ended in the session that was resumed. A session counts only when a
+`python3 -m contract_master turn-start` call in it got the lease back, so chat
+sessions that quote or grep for the command, and refused starts, are left out.
 Run it from the coordinator checkout (`python3 scripts/coordinator_cost.py`) for the
 Phase 4 comparison; rows with no `turn-end` are sessions that never closed a turn.
 
