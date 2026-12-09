@@ -43,6 +43,13 @@ Do not write `.state/coordinator-turn-HANDOFF.md` or any other local turn log: r
 HANDOFF only with the manager `handoff` command, and turn details in the Orca turn
 output.
 
+Once the lease is held, run `turn-brief` before any other read. In one read-only
+output it lists the active tasks (no tokens), open governance records (including
+`merged`), undelivered outbox entries, receipt spool files, local handoff files, and
+each active issue's latest Linear HANDOFF or its verified absence. Work from it, and
+read more (`show TASK`, `review-show KEY`, a file) only for the item at hand. If the
+brief says `"complete": false`, re-read each failed part directly before acting on
+it: a failed HANDOFF read counts as unknown, never as verified absence.
 Read registry, doctor report, latest Linear HANDOFF and local unsynced handoffs. Read
 an issue's latest HANDOFF with `latest-handoff ISSUE`: it reads every comment, fails
 closed on a partial read, and returns the newest HANDOFF or its verified absence.
@@ -210,6 +217,7 @@ drift):
 - `turn-renew LEASE [--minutes N]`
 - `turn-end LEASE`
 - `turn-check`
+- `turn-brief`
 - `review-refresh --lease LEASE`
 - `review-scan --lease LEASE`
 - `review-list`

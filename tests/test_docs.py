@@ -218,6 +218,12 @@ class CoordinatorTokenPhase2Tests(unittest.TestCase):
         self.assertIn("run `turn-end` only when `flush` returned `\"status\": \"empty\"`", flat)
         self.assertIn("never `handoff && flush && turn-end`", flat)
 
+    def test_prompt_starts_the_turn_with_the_brief(self):
+        flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
+        self.assertIn("run `turn-brief` before any other read", flat)
+        self.assertIn("If the brief says `\"complete\": false`", flat)
+        self.assertIn("never as verified absence", flat)
+
     def test_prompt_uses_manager_reads_not_raw_sqlite(self):
         flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
         for phrase in ("`latest-handoff ISSUE`", "`reconcile --lease <lease> --summary`", "`tasks`",
