@@ -297,6 +297,13 @@ independently. To see what a worker really saw, inspect the sandbox from RH1:
     /opt/contract-master-worker/orca-app/resources/app.asar/out/main/orcad/orcad-local-serve-selection-entry.js \
     --user-data ~/.orca-serve --app-root /opt/contract-master-worker/orca-app/resources/app.asar
   ```
+
+  The selection entry only unpacks the server runtime into `orcad-artifacts`, prints
+  one `ORCA_SERVE_RUNTIME {runtime, entry}` line and exits 0; it is never the
+  `ExecStart` itself. The unit runs `<runtime>/bin/node <entry>` (`orcad-server.js`)
+  with `--bind 127.0.0.1 --port N --pairing-address 127.0.0.1`. Using the selection
+  entry as `ExecStart` leaves the unit inactive (alma-worker, D3S-167, 2026-12-05).
+  After a restart, wait for the listener instead of a fixed settle delay.
 - Remove: `sudo systemctl disable --now d3-worker-orca`, delete the unit,
   `orca environment rm --environment rh1-d3`, `systemctl --user disable --now
   rh1-d3-tunnel` on RH3, then remove `~/worker` and `~/.orca-serve` on RH1.
