@@ -6,7 +6,7 @@ A session counts when one of its Bash calls ran `python3 -m contract_master turn
 and got the lease back (`"lease": "<hex>"` in that call's result); a refused turn-start, a grep or a
 chat session that only quotes the command does not count. Usage is deduplicated by request ID
 across sessions: a resumed session copies the earlier transcript, so each request goes to the session that started
-first (then ended first). Each session is split at its first `turn-end`: "after" is what follow-ups
+first (then ended first). Each session is split at its first `turn-end` command (a grep or quote does not count): "after" is what follow-ups
 in the same session cost; 0 means the turn ended in the session it resumed.
 Dollars are list price for Claude Opus 5.5: $4/M input, $20/M output, $0.20/M cache read,
 $5/M 5-minute and $8/M 1-hour cache writes. A subscription weighs quota differently.
@@ -15,14 +15,14 @@ $5/M 5-minute and $8/M 1-hour cache writes. A subscription weighs quota differen
 """
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
-PRICE = {"input": 4.0, "output": 20.0, "read": 0.20, "write_5m": 5.0, "write_1h": 8.0}
 ROOT = Path(__file__).resolve().parents[1]
-TURN_START = re.compile(r"(?:^|[;&|(\n])\s*(?:[\w./-]*/)?python3?\s+-m\s+contract_master\s+turn-start\b")
-LEASE = re.compile(r'"lease":\s*"[0-9a-f]{16,}"')
+sys.path.insert(0, str(ROOT))
+from contract_master.transcripts import TURN_END, events, ran_turn_start  # noqa: E402
+
+PRICE = {"input": 4.0, "output": 20.0, "read": 0.20, "write_5m": 5.0, "write_1h": 8.0}
 
 
 def default_directory(checkout=ROOT):
@@ -43,35 +43,6 @@ def usd(usage):
 def context(usage):
     return (usage.get("input_tokens", 0) + usage.get("cache_read_input_tokens", 0)
             + usage.get("cache_creation_input_tokens", 0))
-
-
-def events(path):
-    with open(path, encoding="utf-8") as stream:
-        for line in stream:
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(event, dict):
-                yield event
-
-
-def ran_turn_start(path):
-    """True when a `turn-start` command in this transcript got the lease back."""
-    calls = set()
-    for event in events(path):
-        message = event.get("message")
-        content = message.get("content") if isinstance(message, dict) else None
-        for item in content if isinstance(content, list) else []:
-            if not isinstance(item, dict):
-                continue
-            if item.get("type") == "tool_use" and TURN_START.search(str((item.get("input") or {}).get("command", ""))):
-                calls.add(item.get("id"))
-            elif item.get("type") == "tool_result" and item.get("tool_use_id") in calls:
-                output = item.get("content")
-                if LEASE.search(output if isinstance(output, str) else json.dumps(output)):
-                    return True
-    return False
 
 
 def span(path):
@@ -96,7 +67,7 @@ def session(path, claimed=None):
             requests[request] = message["usage"]
         for item in message.get("content") or []:
             command = (item.get("input") or {}).get("command", "") if isinstance(item, dict) else ""
-            if turn_end is None and item.get("type") == "tool_use" and "turn-end" in str(command):
+            if turn_end is None and item.get("type") == "tool_use" and TURN_END.search(str(command)):
                 turn_end = len(order)
     usages = [requests[request] for request in order]
     split = len(usages) if turn_end is None else turn_end
