@@ -82,7 +82,7 @@ check_known_hosts() {
     grep -qF "[${INSTABOX_SSH_HOST}]:${INSTABOX_SSH_PORT}" "$INSTABOX_SSH_DIR/known_hosts" 2>/dev/null ||
       die "instabox wrote no SSH CA to $INSTABOX_SSH_DIR/known_hosts; run instabox ssh-cert <box> and check instabox login"
     die "~/.ssh/known_hosts does not trust the instabox SSH CA. Add it once with:
-  grep '^@cert-authority \\[${INSTABOX_SSH_HOST}\\]:${INSTABOX_SSH_PORT} ' '$INSTABOX_SSH_DIR/known_hosts' >> ~/.ssh/known_hosts"
+  mkdir -p ~/.ssh && grep '^@cert-authority \\[${INSTABOX_SSH_HOST}\\]:${INSTABOX_SSH_PORT} ' '$INSTABOX_SSH_DIR/known_hosts' >> ~/.ssh/known_hosts"
   fi
 }
 
