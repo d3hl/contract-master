@@ -12,7 +12,6 @@ repo_url="$(json_value repoUrl https://github.com/d3hl/contract-master.git)"
 repo_ref="$(json_value repoRef main)"
 project_root="$(json_value projectRoot /data/home/contract-master)"
 secrets="$(json_value secrets GH_TOKEN)"
-check_known_hosts
 
 name="$(box_name_for_instance "$instance_id")"
 created_here=0
@@ -42,6 +41,8 @@ box_id="$(box_field "$name" 'd.get("id")')"
 [ -n "$box_id" ] || die "instabox has no box named $name"
 
 identity="$(prepare_identity "$box_id")"
+# After prepare_identity: its `instabox ssh-cert` writes the CA file check_known_hosts names.
+check_known_hosts
 remote_sync='set -euo pipefail
 export GIT_TERMINAL_PROMPT=0
 if [ ! -d "$project_root/.git" ]; then
