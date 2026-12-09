@@ -90,6 +90,29 @@ class Orca:
                 "--retry-request", request_id, "--json"]}
 
 
+HANDOFF_RE = re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*)?HANDOFF\b")
+
+
+def latest_handoff(full):
+    """Newest HANDOFF-marked comment of a fully read issue, or its verified absence.
+
+    `Orca.issue` already refuses a truncated comment list; an unreadable comment fails
+    closed too, so absence is only reported over every comment of the issue.
+    """
+    comments = full.get("comments")
+    if not isinstance(comments, list):
+        raise ProviderError("Issue comments missing from provider context")
+    newest = None
+    for item in comments:
+        created = item.get("createdAt") if isinstance(item, dict) else None
+        body = item.get("body") if isinstance(item, dict) else None
+        if not isinstance(created, str) or not re.match(r"\d{4}-\d\d-\d\dT", created) or not isinstance(body, str):
+            raise ProviderError("Unreadable comment in provider context")
+        if HANDOFF_RE.match(body) and (newest is None or created > newest["createdAt"]):
+            newest = {"id": item.get("id"), "createdAt": created, "body": body}
+    return {"issue": full["issue"]["identifier"], "comment_count": len(comments), "handoff": newest}
+
+
 def provider_status(state_type):
     """Map a Linear workflow state type to the manager's issue/dependency status."""
     if state_type == "completed":

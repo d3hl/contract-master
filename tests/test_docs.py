@@ -202,6 +202,29 @@ class MemoryModelTests(unittest.TestCase):
                 self.assertIn("Issue is closed", text)
 
 
+class CoordinatorTokenPhase2Tests(unittest.TestCase):
+    """docs/plans/coordinator-token-reduction.md, Phase 2."""
+
+    def test_prompt_carries_the_generated_command_sheet(self):
+        from contract_master.__main__ import syntax_sheet
+        prompt = read("docs/operations/coordinator-prompt.md")
+        start, end = "<!-- command-sheet:start -->\n", "<!-- command-sheet:end -->"
+        self.assertIn(start, prompt)
+        sheet = prompt.split(start, 1)[1].split(end, 1)[0]
+        self.assertEqual(sheet, syntax_sheet())
+
+    def test_closeout_ends_the_turn_only_on_an_empty_outbox(self):
+        flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
+        self.assertIn("run `turn-end` only when `flush` returned `\"status\": \"empty\"`", flat)
+        self.assertIn("never `handoff && flush && turn-end`", flat)
+
+    def test_prompt_uses_manager_reads_not_raw_sqlite(self):
+        flat = " ".join(read("docs/operations/coordinator-prompt.md").split())
+        for phrase in ("`latest-handoff ISSUE`", "`reconcile --lease <lease> --summary`", "`tasks`",
+                       "`outbox-list`", "Never open `.state/manager.sqlite3` directly"):
+            self.assertIn(phrase, flat, phrase)
+
+
 class CoordinatorTokenTests(unittest.TestCase):
     """docs/plans/coordinator-token-reduction.md, Phase 1."""
 

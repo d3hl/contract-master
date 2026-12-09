@@ -23,9 +23,9 @@ contract-master itself ("Manual manager changes" in `docs/policies/superpowers.m
 While a coordinator turn holds the turn lease (`turn-start` .. `turn-end`), the shared
 `.claude/settings.json` guard (`contract_master/guard.py`) blocks file edits outside
 the temp directory, git commit/push, `gh pr merge`, non-read-only subagents, handoffs
-to Claude, `worker-start` to anything but a registered DeepSeek runner, and direct
-Linear writes (Linear write tools and `orca linear` write commands). A guard
-refusal is a handoff signal: never route around it.
+to Claude, `worker-start` to anything but a registered DeepSeek runner, raw access
+to the manager database, and direct Linear writes (Linear write tools and
+`orca linear` write commands). A guard refusal is a handoff signal: never route around it.
 
 In a chat session with a person, Claude writes Linear issues for them and labels each
 `needs-approval`, adding it back whenever it edits an issue's description; only the

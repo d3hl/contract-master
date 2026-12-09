@@ -43,7 +43,9 @@ Do not write `.state/coordinator-turn-HANDOFF.md` or any other local turn log: r
 HANDOFF only with the manager `handoff` command, and turn details in the Orca turn
 output.
 
-Read registry, doctor report, latest Linear HANDOFF and local unsynced handoffs.
+Read registry, doctor report, latest Linear HANDOFF and local unsynced handoffs. Read
+an issue's latest HANDOFF with `latest-handoff ISSUE`: it reads every comment, fails
+closed on a partial read, and returns the newest HANDOFF or its verified absence.
 After acquiring a valid lease and before flushing, read the same user's temporary
 receipt spool. A current turn may pass an exact coordinator-generated receipt to
 `recover-not-sent`; archive it only after recovery is confirmed. If the spool was
@@ -53,7 +55,9 @@ Never infer a not-sent outcome from a timeout, an outbox row or a worker claim.
 Recover the manager database and recorded Orca Run/Task/Dispatch/request identities
 first. Never start a second writer because of missing liveness evidence.
 
-Reconcile only configured Linear projects using the manager's one-shot intake.
+Reconcile only configured Linear projects using the manager's one-shot intake, as
+`reconcile --lease <lease> --summary`: it lists every outcome by reason and writes the
+full output to a private file whose path it prints.
 Triage complete executable child issues; leave parents, incomplete work and unmet
 dependencies unqueued with specific reasons. Clarify missing requirements in Linear.
 
@@ -154,3 +158,64 @@ a new session: what changed, what waits, and what needs a person. Follow-up ques
 go to a new session or after `/clear`, not into this one: its context is already
 large, and every reply re-reads it. Any change a person makes in this session after
 `turn-end` must leave this `main` checkout clean, or the next precheck skips.
+
+Read manager state only through the manager: `tasks` (add `--issue ISSUE`) for compact
+task rows, `show TASK` for one full task, `outbox-list` for undelivered Linear writes,
+and `review-list` or `review-show KEY` for governance records. Never open
+`.state/manager.sqlite3` directly, with `sqlite3` or any other program: it bypasses
+the manager's fenced transactions, and the guard refuses it during a turn.
+
+Close the turn in two steps, never `handoff && flush && turn-end`: `flush` exits 0
+when Linear is offline or a write is uncertain. Run `handoff` and `flush` (renew the
+lease first if the turn has been long), read the flush result, and run `turn-end` only
+when `flush` returned `"status": "empty"`. On `offline` or `uncertain`, keep the lease,
+handle it as above, and say so in the turn output.
+
+Manager commands (generated from `contract_master/__main__.py`; a test fails when they
+drift):
+
+<!-- command-sheet:start -->
+- `doctor`
+- `reconcile --lease LEASE [--summary]`
+- `flush --lease LEASE`
+- `flush-one --lease LEASE`
+- `recover-not-sent FILE --lease LEASE`
+- `validate-issue ISSUE`
+- `latest-handoff ISSUE`
+- `export-handoffs --lease LEASE`
+- `intake FILE --lease LEASE`
+- `inspect-checkout TASK WORKSPACE COMMIT`
+- `show TASK`
+- `tasks [--issue ISSUE]`
+- `outbox-list`
+- `claim TASK OWNER WORKSPACE BRANCH --lease LEASE`
+- `pin-context TASK TOKEN FILE --lease LEASE`
+- `plan TASK TOKEN FILE --lease LEASE`
+- `implementation TASK TOKEN FILE --lease LEASE`
+- `verify TASK TOKEN FILE --lease LEASE`
+- `complete TASK TOKEN FILE --lease LEASE`
+- `handoff TASK TOKEN FILE --lease LEASE`
+- `orca-receipt TASK TOKEN FILE --lease LEASE`
+- `prepare-dispatch TASK TOKEN RUNNER [--live] --lease LEASE`
+- `observe-head TASK TOKEN COMMIT --lease LEASE`
+- `confirm-merge TASK TOKEN PR_URL --lease LEASE`
+- `open-pr TASK TOKEN [--live] --lease LEASE`
+- `codex-merge TASK TOKEN [--live] --lease LEASE`
+- `release TASK TOKEN SETTLEMENT_EVIDENCE --lease LEASE`
+- `supersede TASK TOKEN SETTLEMENT_EVIDENCE --lease LEASE`
+- `settle-external TASK TOKEN FILE --lease LEASE`
+- `bundle COMMIT [--destination DIR]`
+- `antigravity-verify CHECKOUT PROMPT SCHEMA OUTPUT`
+- `turn-start [--minutes N]`
+- `turn-renew LEASE [--minutes N]`
+- `turn-end LEASE`
+- `turn-check`
+- `review-refresh --lease LEASE`
+- `review-scan --lease LEASE`
+- `review-list`
+- `review-show KEY`
+- `review-inspect KEY WORKSPACE`
+- `review-verify KEY FILE --lease LEASE`
+- `review-merge KEY [--live] --lease LEASE`
+- `review-confirm KEY FILE --lease LEASE`
+<!-- command-sheet:end -->

@@ -95,6 +95,21 @@ class GuardTests(unittest.TestCase):
                         "orca skills get orchestration --reference worker-start"):
             self.assertIsNone(self.blocked(bash(command)), command)
 
+    def test_raw_manager_database_access_is_blocked(self):
+        for command in ("sqlite3 -readonly .state/manager.sqlite3 'select * from outbox'",
+                        "cd /m && sqlite3 x.db .tables",
+                        "/usr/bin/sqlite3 db",
+                        "python3 -c \"import sqlite3; sqlite3.connect('.state/manager.sqlite3')\"",
+                        "cat .state/manager.sqlite3 | strings",
+                        "timeout 5 sqlite3 .state/manager.sqlite3"):
+            reason = self.blocked(bash(command))
+            self.assertIsNotNone(reason, command)
+            self.assertIn("outbox-list", reason)
+        for command in ("python3 -m contract_master tasks", "python3 -m contract_master outbox-list",
+                        "python3 -m contract_master --database .state/manager.sqlite3 show task-1",
+                        "grep -n sqlite3 contract_master/store.py", "python3 -m contract_master.guard"):
+            self.assertIsNone(self.blocked(bash(command)), command)
+
     def test_no_handoff_to_claude(self):
         self.assertIsNotNone(self.blocked(bash('orca worktree create --name x --agent claude --prompt "do it"')))
         self.assertIsNotNone(self.blocked(bash("orca automations edit x --provider=claude-code")))
