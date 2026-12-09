@@ -127,9 +127,9 @@ Codex; the agent only reports and plays no part in task verification:
 |---|---|---|---|
 | Intake desk | `8c4e078c-1cbe-4f42-8d1c-1c1fa1b596c6` | weekdays 08:00 | `needs-approval` issues and their age, `allowed_scope` missing pinned test files, stale, duplicate or unassigned backlog |
 | Intake desk | `10891a78-8939-40b3-9c1a-e9dba4550207` | `linear.issue_created`, `linear.issue_moved` in D3S | the same checks for that issue |
-| PR desk | `b131debd-c1bc-43b6-a927-e38048cdbeba` | weekdays 09:00-17:00, every 2 hours | every check suite on each open PR's head SHA, a human's `CHANGES_REQUESTED`, merged `task/…` PRs still awaiting Claude's final confirmation |
+| PR desk | `b131debd-c1bc-43b6-a927-e38048cdbeba` | weekdays 09:00-18:00, every 30 minutes, when the `prs` precheck finds a change | every check suite on each open PR's head SHA, a human's `CHANGES_REQUESTED`, merged `task/…` PRs still awaiting Claude's final confirmation |
 | PR desk | `bcb8b7f0-def8-446c-a5fd-187f442040af` | `github.pr_opened`, `github.ci_failed`, `github.review`, `github.pr_merged` in the six registered repositories | the same checks for that PR |
-| Ops watch | `b70ed51c-dead-49f0-8810-2261c46c2e46` | hourly | `doctor` blockers, workers gone without `worker_done`, escalations, idle tasks, a missed coordinator run; once a day workspace cleanup candidates and Orca versions per host |
+| Ops watch | `b70ed51c-dead-49f0-8810-2261c46c2e46` | hourly, when the `ops` precheck finds a change or the 08:00 summary is due | `doctor` blockers, workers gone without `worker_done`, escalations, idle tasks, a missed coordinator run; once a day workspace cleanup candidates and Orca versions per host |
 | Owner briefing | `1595e58f-8cbc-4795-b148-be1a515f361d` | weekdays 08:30 | one briefing built from the three bots above |
 
 Event automations use `--results-to chat`: the default for an automation that only
@@ -138,6 +138,17 @@ nothing for the owner's own Linear changes, so issues Claude writes in a chat (a
 owner) reach Intake desk only through its 08:00 check. `github.ci_passed` and
 `github.ci_finished` follow one named PR only, so PR desk's schedule covers passing
 checks.
+
+Ops watch and PR desk's schedule start an agent only when there is something new.
+Their automations run a precheck (`--precheck-timeout 120`): `python3
+<checkout>/scripts/bot_precheck.py ops` and `python3 <checkout>/scripts/bot_precheck.py prs`
+([plan](../plans/bot-precheck.md)). The script runs the routine checks read-only, compares
+its findings with the previous run's (state in `~/.local/state/contract-master/`), and
+exits 0 to start the agent on a new or resolved finding, or for Ops watch's first run
+on or after 08:00; otherwise it exits 1 and Orca records the run as `skipped_precheck`.
+Any script error starts the agent. Orca runs a precheck only before scheduled runs, so
+the GitHub events automation (`bcb8b7f0…`) cannot be filtered and stays disabled; the
+30-minute schedule covers it. "Run now" bypasses the precheck.
 
 Docs upkeep and Security check stay separate bots. The schedules of the replaced
 single-purpose bots (Workspace cleanup, the monthly D3space backlog report) were
