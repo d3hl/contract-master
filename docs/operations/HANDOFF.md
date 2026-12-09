@@ -35,6 +35,6 @@ lives in Linear and the manager database.
 ## Next action
 
 - I-3 is complete: D3S-175 to D3S-179 and D3S-181 are merged (#102, #103, #105–#108).
-- [Token plan](../plans/coordinator-token-reduction.md) phases 1–3 merged (#119–#125).
-  Next, Phase 4 (D1): 2 coordinator turns at `--effort medium`, compare with the Phase 0
-  baseline, keep or revert, and record it in `config/orca-automation.json` `notes`.
+- [Token plan](../plans/coordinator-token-reduction.md) Phase 4 (D1) runs: `--effort medium`
+  live since 2026-12-09 for the 12:00 SGT turns of 12-10 and 12-11. Then run
+  `scripts/coordinator_cost.py`, compare with Phase 0, keep or revert, record it in `notes`.

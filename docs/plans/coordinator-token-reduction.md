@@ -179,6 +179,12 @@ the case item 2 would skip.
 
 ## Phase 4 — Effort A/B (owner's call)
 
+Status: started 2026-12-09. The live automation launches with `--model claude-opus-5-5
+--effort medium`; its schedule was found disabled and was re-enabled at the owner's
+request. The two A/B turns are the scheduled runs of 2026-12-10 and 2026-12-11
+(12:00 SGT). An idle turn gives cost evidence only; quality evidence (missed gate or
+rework) needs a turn that plans, verifies or completes a task.
+
 Run Opus 5.5 with `--effort medium` in `config/orca-automation.json` for an agreed
 number of turns, compare against the Phase 0 baseline (cost per completed task, plus
 any missed gate or rework), and keep or revert. Record the decision in the
