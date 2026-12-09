@@ -55,7 +55,8 @@ PY
 box_name_for_instance() {
   local raw="${1:?instance id}" prefix
   prefix="$(json_value boxPrefix orca-cm)"
-  raw="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9-]+/-/g; s/^-+//; s/-+$//')"
+  # Orca instance ids already start with "orca-"; drop it so names read orca-cm-<id>.
+  raw="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9-]+/-/g; s/^-+//; s/-+$//; s/^orca-//')"
   printf '%s' "${prefix}-${raw}" | cut -c1-63 | sed -E 's/-+$//'
 }
 
