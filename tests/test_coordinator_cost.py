@@ -60,6 +60,26 @@ class CoordinatorCostTests(unittest.TestCase):
             names = [row["session"] for row in cost.sessions(Path(directory), limit=10)]
         self.assertEqual(names, ["turn"])
 
+    def test_resumed_session_counts_each_request_once(self):
+        """A resumed session copies the original's requests into its own transcript."""
+        with tempfile.TemporaryDirectory() as directory:
+            first = [assistant("r1", usage(0, 1000000, 0), "python3 -m contract_master turn-start"),
+                     assistant("r2", usage(0, 0, 0), "python3 -m contract_master turn-end L")]
+            for event in first:
+                event["timestamp"] = "2026-12-08T15:55:00Z"
+            copied = [dict(event, requestSessionId="original") for event in first]
+            resumed = copied + [dict(assistant("r3", usage(0, 1000000, 0)), timestamp="2026-12-08T17:00:00Z")]
+            self.write(directory, "original", first)
+            self.write(directory, "resumed", resumed)
+            rows = {row["session"]: row for row in cost.sessions(Path(directory), limit=10)}
+        self.assertEqual(rows["original"]["requests"], 2)
+        self.assertAlmostEqual(rows["original"]["usd_turn"], 8.000008, places=5)
+        self.assertEqual(rows["resumed"]["requests"], 1)
+        self.assertEqual(rows["resumed"]["turn_end_request"], 0)
+        self.assertAlmostEqual(rows["resumed"]["usd_turn"], 0)
+        self.assertAlmostEqual(rows["resumed"]["usd_after"], 8.000004, places=5)
+        self.assertIn("| 1 (0) |", cost.table([rows["resumed"]]))
+
     def test_default_directory_follows_the_checkout_path(self):
         self.assertEqual(cost.default_directory(Path("/home/d3/orca/workspaces/Main/contract-master")).name,
                          "-home-d3-orca-workspaces-Main-contract-master")

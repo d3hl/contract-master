@@ -2,8 +2,10 @@
 """Per-turn token cost of coordinator sessions, from Claude Code session transcripts (read-only).
 
 Used for the baseline and the Phase 4 comparison in docs/plans/coordinator-token-reduction.md.
-A session counts when it ran `turn-start`. Usage is deduplicated by request ID, and the session
-is split at its first `turn-end`: "after" is what follow-ups in the same session cost.
+A session counts when it ran `turn-start`. Usage is deduplicated by request ID across sessions: a
+resumed session copies the earlier transcript, so each request goes to the session that started
+first (then ended first). Each session is split at its first `turn-end`: "after" is what follow-ups
+in the same session cost; 0 means the turn ended in the session it resumed.
 Dollars are list price for Claude Opus 5.5: $4/M input, $20/M output, $0.20/M cache read,
 $5/M 5-minute and $8/M 1-hour cache writes. A subscription weighs quota differently.
 
@@ -49,7 +51,14 @@ def events(path):
                 yield event
 
 
-def session(path):
+def span(path):
+    stamps = [event["timestamp"] for event in events(path) if event.get("timestamp")]
+    return (stamps[0], stamps[-1]) if stamps else ("", "")
+
+
+def session(path, claimed=None):
+    """Cost one transcript; requests already in `claimed` belong to an earlier session."""
+    claimed = set() if claimed is None else claimed
     requests, order, turn_end, start = {}, [], None, None
     for event in events(path):
         start = start or event.get("timestamp")
@@ -57,8 +66,9 @@ def session(path):
         if event.get("type") != "assistant" or not isinstance(message, dict):
             continue
         request = event.get("requestId") or message.get("id")
-        if request and message.get("usage"):
+        if request and message.get("usage") and (request in requests or request not in claimed):
             if request not in requests:
+                claimed.add(request)
                 order.append(request)
             requests[request] = message["usage"]
         for item in message.get("content") or []:
@@ -75,12 +85,13 @@ def session(path):
 
 
 def sessions(directory, limit):
-    rows = []
+    rows, claimed, paths = [], set(), []
     for path in Path(directory).glob("*.jsonl"):
         with open(path, encoding="utf-8") as stream:
-            if "turn-start" not in stream.read():
-                continue
-        row = session(path)
+            if "turn-start" in stream.read():
+                paths.append(path)
+    for path in sorted(paths, key=lambda path: (span(path), path.name)):
+        row = session(path, claimed)
         if row["requests"]:
             rows.append(row)
     rows.sort(key=lambda row: row["start"], reverse=True)
@@ -96,7 +107,7 @@ def table(rows):
              "|---|---|---|---|---|---|---|---|"]
     for row in rows:
         lines.append("| `{}` | {} | {} ({}) | {} | {} | {:.2f} | {:.2f} | {:.0%} |".format(
-            row["session"], row["start"], row["requests"], row["turn_end_request"] or "-",
+            row["session"], row["start"], row["requests"], "-" if row["turn_end_request"] is None else row["turn_end_request"],
             thousands(row["first_context"]), thousands(row["peak_context"]), row["usd_turn"], row["usd_after"],
             row["after_share"]))
     return "\n".join(lines)
