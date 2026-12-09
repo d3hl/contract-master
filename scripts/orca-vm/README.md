@@ -26,12 +26,21 @@ here create, suspend, resume and destroy that sandbox. `scripts/setup.sh` is the
   URL, ref and project root. Any key can be overridden with an `INSTABOX_<KEY>`
   environment variable (for example `INSTABOX_SNAPSHOT_ID`).
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:d659cc3c1b83495d59cb8de178acd1f97057c5f6b61921373e51c7b8d6d15d7d -->
+
 ## First-time setup (on the desktop that runs Orca)
 
 1. `instabox login`, then save the token once:
    `gh auth token | instabox secrets set GH_TOKEN --host github.com --host api.github.com`.
 2. Trust the instabox SSH CA:
-   `grep '^@cert-authority \[ssh.instabox.sh\]:2222 ' ~/.config/instabox/ssh/known_hosts >> ~/.ssh/known_hosts`.
+   ```sh
+   mkdir -p ~/.ssh &&
+     grep '^@cert-authority \[ssh.instabox.sh\]:2222 ' \
+       "${INSTABOX_SSH_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/instabox/ssh}/known_hosts" \
+       >> ~/.ssh/known_hosts
+   ```
 3. `scripts/orca-vm/instabox-base-snapshot.sh`
 4. `scripts/orca-vm/instabox-base-auth.sh start`, then sign in. Without a terminal, run
    `instabox exec --background orca-cm-base-auth -- 'opencode2 auth login opencode --method device </dev/null'`
@@ -39,8 +48,20 @@ here create, suspend, resume and destroy that sandbox. `scripts/setup.sh` is the
 5. `scripts/orca-vm/instabox-base-auth.sh finish`
 6. Check: `orca vm recipe doctor instabox --repo-path . --provision --json`.
 
-Re-run steps 3 to 5 to pick up a newer template or OpenCode. Re-run 4 and 5 when the
-OpenCode sign-in expires.
+## Renewal
+
+If the OpenCode sign-in in the snapshot has expired, re-run steps 4 and 5 to
+create a fresh signed-in snapshot for new workspace boxes. To refresh sign-in
+on an existing box, run `opencode2 auth login` in its Orca workspace terminal,
+select OpenCode, and complete sign-in.
+
+To rebuild with a newer template or OpenCode, re-run steps 3 to 5. Step 3
+creates a temporary build box, and step 4 creates a separate sign-in box.
+The free plan allows only one sandbox at a time. Before re-running steps 3 to 5
+(or just steps 4 and 5), save your work outside the workspace box (for example,
+commit and push it), then remove the box with `instabox rm --yes <workspace-box>`.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Limits
 
