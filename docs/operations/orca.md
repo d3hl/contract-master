@@ -125,7 +125,7 @@ Codex; the agent only reports and plays no part in task verification:
 
 | Bot | Automation | Wakes on | Reports |
 |---|---|---|---|
-| Intake desk | `8c4e078c-1cbe-4f42-8d1c-1c1fa1b596c6` | weekdays 08:00 | `needs-approval` issues and their age, `allowed_scope` missing pinned test files, stale, duplicate or unassigned backlog |
+| Intake desk | `8c4e078c-1cbe-4f42-8d1c-1c1fa1b596c6` | weekdays 08:00 | `needs-approval` issues and their age, `allowed_scope` missing pinned test files, stale, duplicate or unassigned backlog; milestone drift: open project issues with no milestone while the project has an open one, a milestone past its target date, a milestone with no open issues |
 | Intake desk | `10891a78-8939-40b3-9c1a-e9dba4550207` | `linear.issue_created`, `linear.issue_moved` in D3S | the same checks for that issue |
 | PR desk | `b131debd-c1bc-43b6-a927-e38048cdbeba` | weekdays 09:00-17:00, every 2 hours | every check suite on each open PR's head SHA, a human's `CHANGES_REQUESTED`, merged `task/…` PRs still awaiting Claude's final confirmation |
 | PR desk | `bcb8b7f0-def8-446c-a5fd-187f442040af` | `github.pr_opened`, `github.ci_failed`, `github.review`, `github.pr_merged` in the six registered repositories | the same checks for that PR |

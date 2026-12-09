@@ -324,3 +324,22 @@ class WorkerModelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MilestoneDocsTests(unittest.TestCase):
+    def flat(self, path):
+        return " ".join(read(path).split())
+
+    def test_claude_written_issues_set_an_open_milestone(self):
+        section = self.flat("docs/policies/workflow.md").split("### Claude-written issues")[1]
+        section = section.split("Task revision hashes")[0]
+        for term in ("open milestone", "planning metadata", "not part of the task revision",
+                     "needs no `needs-approval`", "never creates a milestone or sets a target date unasked"):
+            self.assertIn(term, section, term)
+
+    def test_intake_desk_reports_milestone_drift_read_only(self):
+        rows = [line for line in read("docs/operations/orca.md").splitlines()
+                if line.startswith("| Intake desk | `8c4e078c")]
+        self.assertEqual(len(rows), 1)
+        for term in ("no milestone", "past its target date", "no open issues"):
+            self.assertIn(term, rows[0], term)
