@@ -1,0 +1,13 @@
+{
+  "baseName": "orca-cm-base",
+  "template": "agent-browser",
+  "baseSnapshotId": "sn_agrftz5s6uabs4777cam5ostve",
+  "snapshotId": "",
+  "authSourceSnapshotId": "",
+  "boxPrefix": "orca-cm",
+  "repoUrl": "https://github.com/d3hl/contract-master.git",
+  "repoRef": "main",
+  "projectRoot": "/data/home/contract-master",
+  "secrets": "GH_TOKEN",
+  "opencodeProvider": "OpenCode"
+}
