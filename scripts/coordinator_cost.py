@@ -2,8 +2,10 @@
 """Per-turn token cost of coordinator sessions, from Claude Code session transcripts (read-only).
 
 Used for the baseline and the Phase 4 comparison in docs/plans/coordinator-token-reduction.md.
-A session counts when it ran `turn-start`. Usage is deduplicated by request ID across sessions: a
-resumed session copies the earlier transcript, so each request goes to the session that started
+A session counts when one of its Bash calls ran `python3 -m contract_master turn-start` as a command
+and got the lease back (`"lease": "<hex>"` in that call's result); a refused turn-start, a grep or a
+chat session that only quotes the command does not count. Usage is deduplicated by request ID
+across sessions: a resumed session copies the earlier transcript, so each request goes to the session that started
 first (then ended first). Each session is split at its first `turn-end`: "after" is what follow-ups
 in the same session cost; 0 means the turn ended in the session it resumed.
 Dollars are list price for Claude Opus 5.5: $4/M input, $20/M output, $0.20/M cache read,
@@ -13,11 +15,14 @@ $5/M 5-minute and $8/M 1-hour cache writes. A subscription weighs quota differen
 """
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 PRICE = {"input": 4.0, "output": 20.0, "read": 0.20, "write_5m": 5.0, "write_1h": 8.0}
 ROOT = Path(__file__).resolve().parents[1]
+TURN_START = re.compile(r"(?:^|[;&|(\n])\s*(?:[\w./-]*/)?python3?\s+-m\s+contract_master\s+turn-start\b")
+LEASE = re.compile(r'"lease":\s*"[0-9a-f]{16,}"')
 
 
 def default_directory(checkout=ROOT):
@@ -49,6 +54,24 @@ def events(path):
                 continue
             if isinstance(event, dict):
                 yield event
+
+
+def ran_turn_start(path):
+    """True when a `turn-start` command in this transcript got the lease back."""
+    calls = set()
+    for event in events(path):
+        message = event.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        for item in content if isinstance(content, list) else []:
+            if not isinstance(item, dict):
+                continue
+            if item.get("type") == "tool_use" and TURN_START.search(str((item.get("input") or {}).get("command", ""))):
+                calls.add(item.get("id"))
+            elif item.get("type") == "tool_result" and item.get("tool_use_id") in calls:
+                output = item.get("content")
+                if LEASE.search(output if isinstance(output, str) else json.dumps(output)):
+                    return True
+    return False
 
 
 def span(path):
@@ -88,8 +111,9 @@ def sessions(directory, limit):
     rows, claimed, paths = [], set(), []
     for path in Path(directory).glob("*.jsonl"):
         with open(path, encoding="utf-8") as stream:
-            if "turn-start" in stream.read():
-                paths.append(path)
+            mentioned = "turn-start" in stream.read()
+        if mentioned and ran_turn_start(path):
+            paths.append(path)
     for path in sorted(paths, key=lambda path: (span(path), path.name)):
         row = session(path, claimed)
         if row["requests"]:
