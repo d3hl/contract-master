@@ -154,11 +154,15 @@ sudo -u worker /usr/bin/env -C /var/lib/orca-worker -i HOME=/var/lib/orca-worker
   PATH=/opt/orca-worker/bin:/usr/bin opencode2 auth login
 ```
 
-Choose OpenCode Go, the provider of the pinned model. Check with the same prefix and
-`opencode2 models | grep -c '^opencode-go/'` (more than zero), then confirm with a probe
-that the worker's session reports provider `opencode-go`. To switch provider or model on
-an active worker, follow pve-orchenv `docs/worker-vm.md`, "Live check and updates":
-hold dispatch, store the key, then `configure` and the live check.
+Choose OpenCode Go, the provider of the pinned model. Check with the same prefix and the
+exact pinned model: `opencode2 models | grep -cx 'opencode-go/deepseek-v4.1-flash'`
+must print `1`; a count above zero is not enough, because a stored key can list other
+`opencode-go/` models while the pinned one is missing and OpenCode then falls back
+without an error ([pve-orchenv PR #23](https://github.com/d3hl/pve-orchenv/pull/23)).
+Then confirm with a probe that the worker's session reports provider `opencode-go`.
+To switch provider or model on an active worker, follow pve-orchenv
+`docs/worker-vm.md`, "Live check and updates": hold dispatch, store the key, then
+`configure` and the live check.
 
 The OpenRouter key from before the 2026-12-08 switch is still stored. Nothing uses it once
 no repository pins an `openrouter/` model; the owner may remove it with `opencode2 auth

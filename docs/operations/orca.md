@@ -15,9 +15,10 @@ follows this resolution and never switches builds on failure.
 No Orca automation existed at bootstrap. `config/orca-automation.json` records the
 one Orca-owned schedule. It was installed at pilot gate 7 as automation
 `dc0657b8-923e-4d65-a57f-0a1d8b8ab4a9` on NTNSG-RH1 (every ten minutes) and moved
-on 2026-11-03 to `c0e63d16-c147-40b2-bb1b-5698891f2ff0` on ntnsg-rh3 (hourly,
-fresh session per run). 1.4.281+ also exposes Linear event triggers (`linear.issue_created`,
-`linear.issue_moved`) used by the advisory Intake desk bot, though Orca starts nothing
+on 2026-11-03 to `c0e63d16-c147-40b2-bb1b-5698891f2ff0` on ntnsg-rh3 (daily at
+12:00 SGT since 2026-12-01, fresh session per run). 1.4.281+ also exposes Linear
+event triggers (`linear.issue_created`, `linear.issue_moved`) used by the advisory
+Intake desk bot, though Orca starts nothing
 for the owner's own Linear changes. Full reconciliation remains the working intake path.
 A future existing webhook can wake the **same** coordinator;
 it must fetch current issues and call the same manager, not create another scheduler.

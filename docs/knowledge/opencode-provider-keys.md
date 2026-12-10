@@ -34,12 +34,15 @@ sudo -u worker /usr/bin/env -C /var/lib/orca-worker -i HOME=/var/lib/orca-worker
   XDG_CONFIG_HOME=/var/lib/orca-worker/config XDG_DATA_HOME=/var/lib/orca-worker/data \
   XDG_CACHE_HOME=/var/lib/orca-worker/cache XDG_STATE_HOME=/var/lib/orca-worker/state \
   PATH=/opt/orca-worker/bin:/usr/bin \
-  opencode2 models | grep -c '^opencode-go/'
+  opencode2 models | grep -cx 'opencode-go/deepseek-v4.1-flash'
 ```
 
-A count above zero means the key is in use; zero means OpenCode will fall back to
-its default model. The check prints only a model count, never a key. A probe
-confirms it when the worker's session reports provider `opencode-go`.
+The check prints only a model count, never a key. `1` means the key is in use and
+the pinned model is available; `0` means OpenCode falls back to its default model;
+other `opencode-go/` models do not count
+([pve-orchenv PR #23](https://github.com/d3hl/pve-orchenv/pull/23),
+[worker-vm.md around "Resume tasks only when this check prints `1`"](https://github.com/d3hl/pve-orchenv/blob/main/docs/worker-vm.md)).
+A probe confirms it when the worker's session reports provider `opencode-go`.
 
 A repository's own `.opencode/opencode.json` overrides this host pin. On 2026-12-08 a
 contract-master worker still ran on `openrouter` for that reason while a pve-orchenv
