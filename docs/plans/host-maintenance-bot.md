@@ -149,10 +149,20 @@ merge them. Add a third path modelled on governance review (`governance.py`):
 ### Part D — `allowed_scope` for major bumps
 
 A major bump that needs code changes becomes a normal Linear task for DeepSeek, so the
-manifests must be editable by a task. Registry PR (existing governance path) adding:
-cf-mcp-gw `package.json`, `package-lock.json`; action1-dashboard `package.json` and the
-chosen lockfile; pve-orchenv `requirements-dev.txt`, `versions.env`. The other
-pve-orchenv files only when Renovate is told to manage them.
+manifests must be editable by a task. Registry change adding cf-mcp-gw and
+action1-dashboard `package.json` and `package-lock.json` (owner 2026-12-10: npm, not
+pnpm, for action1-dashboard).
+
+A task that may edit `package.json` must not be able to redefine its own checks, so
+the same change makes every check call its tool directly (`./node_modules/.bin/tsc`,
+`node --test`) instead of `npm run`/`npm test` (cf-mcp-gw, corp-integrated-dashboard),
+and `tests/test_readiness.py` forbids npm scripts in any registered check. The lockfile
+still selects the tool versions; Antigravity reads that diff.
+
+pve-orchenv stays out of task scope (owner 2026-12-10): `requirements-dev.txt` pins the
+`test` and `lint` tools themselves, `versions.env` is operator-owned pinned build input
+(its `AGENTS.md`), and `ansible/requirements.yml` is not wanted yet. Its bumps come only
+as Renovate PRs (Part C) or from a person.
 
 ## Steps (test first)
 
@@ -199,7 +209,5 @@ pve-orchenv files only when Renovate is told to manage them.
 ## Open points for the owner
 
 - Renovate App name, and whether it is installed on both orgs (d3-corp, d3hl).
-- npm or pnpm for action1-dashboard.
-- Whether pve-orchenv's ansible and bootserver dependencies are in scope.
 - The exact RH1 `sudoers` rule for the upgrade script, and whether the RH3 desktop
   app (`orca-ide`) can be upgraded unattended at all.

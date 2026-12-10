@@ -79,5 +79,27 @@ class ReadinessTests(unittest.TestCase):
                 if "npm ci" in text:
                     self.assertIn("--ignore-scripts", text, repo_id + " " + check_id)
 
+    def test_checks_never_run_scripts_a_task_can_edit(self):
+        # A task that may edit package.json must not be able to redefine its own checks,
+        # so no registered check runs an npm script (npm run, npm test, npx).
+        for repo_id, policy in self.registry["repositories"].items():
+            for check_id, check in policy["checks"].items():
+                text = " ".join(check["argv"])
+                for command in ("npm run", "npm test", "npm start", "npx "):
+                    self.assertNotIn(command, text, repo_id + " " + check_id)
+
+    def test_npm_dependency_files_are_in_task_scope(self):
+        for repo_id in ("d3-corp/cf-mcp-gw", "d3-corp/action1-dashboard",
+                        "d3-corp/corp-integrated-dashboard", "d3hl/subscription-tracker"):
+            scope = self.registry["repositories"][repo_id]["allowed_scope"]
+            for path in ("package.json", "package-lock.json"):
+                self.assertTrue(within(path, scope), repo_id + " " + path)
+        scope = self.registry["repositories"]["d3-corp/action1-dashboard"]["allowed_scope"]
+        self.assertFalse(within("pnpm-lock.yaml", scope))
+        # pve-orchenv's dependency files pin its check tools or operator-owned build inputs.
+        scope = self.registry["repositories"]["d3hl/pve-orchenv"]["allowed_scope"]
+        for path in ("requirements-dev.txt", "versions.env", "ansible/requirements.yml"):
+            self.assertFalse(within(path, scope), path)
+
 if __name__ == "__main__":
     unittest.main()
