@@ -60,10 +60,10 @@ pve-orchenv 2026-11-07; subscription-tracker 2026-11-29):
 | Repository | Linear project | Label | Allowed scope | Checks |
 |---|---|---|---|---|
 | `d3hl/contract-master` | Contract Master Automation | none | `docs/knowledge` | `unit` |
-| `d3-corp/cf-mcp-gw` | Cloudflare MCP Gateway | `repo:cf-mcp-gw` | root plan/runbook `*.md`, `docs`, `pilot.example.json` | `typecheck`, `docs`, `secrets`, `tests` |
-| `d3-corp/action1-dashboard` | Action1 Dashboard | `repo:action1-dashboard` | `README.md`, `VALIDATION.md`, `CLOUDFLARE.md`, `features.md`, `dashboard/README.md`, `docs`, `src`, `test` | `test` |
+| `d3-corp/cf-mcp-gw` | Cloudflare MCP Gateway | `repo:cf-mcp-gw` | root plan/runbook `*.md`, `docs`, `package.json`, `package-lock.json`, `pilot.example.json` | `typecheck`, `docs`, `secrets`, `tests` |
+| `d3-corp/action1-dashboard` | Action1 Dashboard | `repo:action1-dashboard` | `README.md`, `VALIDATION.md`, `CLOUDFLARE.md`, `features.md`, `dashboard/README.md`, `docs`, `package.json`, `package-lock.json`, `src`, `test` | `test` |
 | `d3-corp/corp-integrated-dashboard` | Corp Integrated Dashboard | `repo:corp-integrated-dashboard` | `README.md`, `docs`, `src`, `server`, `package.json`, `package-lock.json`, `mcp-app.html`, `vite.mcp.config.ts` | `typecheck`, `build` |
-| `d3hl/pve-orchenv` | PVE Orchestration Env | `repo:pve-orchenv` | `docs`, `build/README.md`, `bootserver/answer`, `ansible/roles`, `ansible/tasks`, `ansible/tests`, `ansible/{site,e2e_up,e2e_down,e2e_vars,worker}.yml` | `test`, `lint` |
+| `d3hl/pve-orchenv` | PVE Orchestration Env | `repo:pve-orchenv` | `docs`, `build/README.md`, `bootserver/answer/answer`, `bootserver/answer/tests`, `ansible/roles`, `ansible/tasks`, `ansible/tests`, `ansible/{site,e2e_up,e2e_down,e2e_vars,worker}.yml` | `test`, `lint` |
 | `d3hl/subscription-tracker` | Subscription Tracker | `repo:subscription-tracker` | `src`, `tests`, `package.json`, `package-lock.json`, `tsconfig.json`, `vitest.config.ts`, `.gitignore`, `README.md` | `test`, `typecheck` |
 
 Use `repo:cf-mcp-gw` for Cloudflare setup and workflow tasks,
@@ -111,8 +111,8 @@ and `lint` runs ansible-lint and yamllint, each in a fresh temporary venv. Becau
 password file; no check decrypts the vault. Tasks never run `make check`, `e2e-*`,
 `bootserver-*` or anything that reaches real hosts. `inventory`, `config`,
 `versions.env`, `Makefile`, lint configuration, `ansible/ansible.cfg`,
-`ansible/requirements.yml` and the build and boot-server scripts stay out of
-scope; a new playbook needs a reviewed registry change. It was widened on 2026-12-01
+`ansible/requirements.yml`, `bootserver/answer/{pyproject.toml,requirements.txt}` and
+the build and boot-server scripts stay out of scope; a new playbook needs a reviewed registry change. It was widened on 2026-12-01
 for the worker VM (D3S-156): `ansible/worker.yml`, the planned playbook to provision,
 start and destroy the worker VM through the Proxmox API. That playbook is operator-only:
 tasks may write it and test it offline, but never run it. No check was added. `test`

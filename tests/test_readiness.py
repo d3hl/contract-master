@@ -49,6 +49,7 @@ class ReadinessTests(unittest.TestCase):
                      "ansible/requirements.yml", "build/build.sh", "bootserver/bootserver.sh"):
             self.assertFalse(within(path, policy["allowed_scope"]), path)
         for path in ("docs/x.md", "build/README.md", "bootserver/answer/answer/render.py",
+                     "bootserver/answer/tests/test_app.py",
                      "ansible/roles/base/tasks/main.yml", "ansible/site.yml"):
             self.assertTrue(within(path, policy["allowed_scope"]), path)
         # Checks never read real secrets: lint gets a throwaway vault password.
@@ -78,6 +79,29 @@ class ReadinessTests(unittest.TestCase):
                 text = " ".join(check["argv"])
                 if "npm ci" in text:
                     self.assertIn("--ignore-scripts", text, repo_id + " " + check_id)
+
+    def test_checks_never_run_scripts_a_task_can_edit(self):
+        # A task that may edit package.json must not be able to redefine its own checks,
+        # so no registered check runs an npm script (npm run, npm test, npx).
+        for repo_id, policy in self.registry["repositories"].items():
+            for check_id, check in policy["checks"].items():
+                text = " ".join(check["argv"])
+                for command in ("npm run", "npm test", "npm t ", "npm start", "npm exec", "npx "):
+                    self.assertNotIn(command, text, repo_id + " " + check_id)
+
+    def test_npm_dependency_files_are_in_task_scope(self):
+        for repo_id in ("d3-corp/cf-mcp-gw", "d3-corp/action1-dashboard",
+                        "d3-corp/corp-integrated-dashboard", "d3hl/subscription-tracker"):
+            scope = self.registry["repositories"][repo_id]["allowed_scope"]
+            for path in ("package.json", "package-lock.json"):
+                self.assertTrue(within(path, scope), repo_id + " " + path)
+        scope = self.registry["repositories"]["d3-corp/action1-dashboard"]["allowed_scope"]
+        self.assertFalse(within("pnpm-lock.yaml", scope))
+        # pve-orchenv's dependency files pin its check tools or operator-owned build inputs.
+        scope = self.registry["repositories"]["d3hl/pve-orchenv"]["allowed_scope"]
+        for path in ("requirements-dev.txt", "versions.env", "ansible/requirements.yml",
+                     "bootserver/answer/pyproject.toml", "bootserver/answer/requirements.txt"):
+            self.assertFalse(within(path, scope), path)
 
 if __name__ == "__main__":
     unittest.main()
