@@ -123,6 +123,8 @@
         "PLAN.md",
         "README.md",
         "docs",
+        "package-lock.json",
+        "package.json",
         "pilot.example.json"
       ],
       "checks": {
@@ -130,7 +132,7 @@
           "argv": [
             "sh",
             "-c",
-            "npm ci --ignore-scripts && npm run check"
+            "npm ci --ignore-scripts && ./node_modules/.bin/tsc --noEmit"
           ],
           "timeout_seconds": 300
         },
@@ -138,7 +140,7 @@
           "argv": [
             "sh",
             "-c",
-            "npm ci --ignore-scripts && npm run check:docs"
+            "npm ci --ignore-scripts && ./node_modules/.bin/prettier --check . && node scripts/check-docs.ts"
           ],
           "timeout_seconds": 300
         },
@@ -146,7 +148,7 @@
           "argv": [
             "sh",
             "-c",
-            "npm ci --ignore-scripts && npm run check:secrets"
+            "npm ci --ignore-scripts && node scripts/check-secrets.ts"
           ],
           "timeout_seconds": 300
         },
@@ -154,7 +156,7 @@
           "argv": [
             "sh",
             "-c",
-            "npm ci --ignore-scripts && npm test"
+            "npm ci --ignore-scripts && node --test test/*.test.ts"
           ],
           "timeout_seconds": 300
         }
@@ -218,6 +220,8 @@
         "dashboard/README.md",
         "docs",
         "features.md",
+        "package-lock.json",
+        "package.json",
         "src",
         "test"
       ],
@@ -296,7 +300,7 @@
           "argv": [
             "sh",
             "-c",
-            "npm ci --ignore-scripts && npm run typecheck"
+            "npm ci --ignore-scripts && ./node_modules/.bin/tsc -b"
           ],
           "timeout_seconds": 300
         },
@@ -304,7 +308,7 @@
           "argv": [
             "sh",
             "-c",
-            "npm ci --ignore-scripts && npm run build"
+            "npm ci --ignore-scripts && ./node_modules/.bin/tsc -b && ./node_modules/.bin/vite build"
           ],
           "timeout_seconds": 300
         }
