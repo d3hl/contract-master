@@ -49,6 +49,7 @@ class ReadinessTests(unittest.TestCase):
                      "ansible/requirements.yml", "build/build.sh", "bootserver/bootserver.sh"):
             self.assertFalse(within(path, policy["allowed_scope"]), path)
         for path in ("docs/x.md", "build/README.md", "bootserver/answer/answer/render.py",
+                     "bootserver/answer/tests/test_app.py",
                      "ansible/roles/base/tasks/main.yml", "ansible/site.yml"):
             self.assertTrue(within(path, policy["allowed_scope"]), path)
         # Checks never read real secrets: lint gets a throwaway vault password.
@@ -85,7 +86,7 @@ class ReadinessTests(unittest.TestCase):
         for repo_id, policy in self.registry["repositories"].items():
             for check_id, check in policy["checks"].items():
                 text = " ".join(check["argv"])
-                for command in ("npm run", "npm test", "npm start", "npx "):
+                for command in ("npm run", "npm test", "npm t ", "npm start", "npm exec", "npx "):
                     self.assertNotIn(command, text, repo_id + " " + check_id)
 
     def test_npm_dependency_files_are_in_task_scope(self):
@@ -98,7 +99,8 @@ class ReadinessTests(unittest.TestCase):
         self.assertFalse(within("pnpm-lock.yaml", scope))
         # pve-orchenv's dependency files pin its check tools or operator-owned build inputs.
         scope = self.registry["repositories"]["d3hl/pve-orchenv"]["allowed_scope"]
-        for path in ("requirements-dev.txt", "versions.env", "ansible/requirements.yml"):
+        for path in ("requirements-dev.txt", "versions.env", "ansible/requirements.yml",
+                     "bootserver/answer/pyproject.toml", "bootserver/answer/requirements.txt"):
             self.assertFalse(within(path, scope), path)
 
 if __name__ == "__main__":

@@ -47,7 +47,7 @@ dependency bumps are ad hoc.
 | action1-dashboard | `package.json`, `package-lock.json`, `pnpm-lock.yaml` (two lockfiles) | none |
 | corp-integrated-dashboard | `package.json`, `package-lock.json` | both |
 | subscription-tracker | `package.json`, `package-lock.json` | both |
-| pve-orchenv | `requirements-dev.txt`, `versions.env`, `ansible/requirements.yml`, `bootserver/answer/pyproject.toml`, `bootserver/answer/requirements.txt` | none at the root (`ansible/roles` etc. only) |
+| pve-orchenv | `requirements-dev.txt`, `versions.env`, `ansible/requirements.yml`, `bootserver/answer/pyproject.toml`, `bootserver/answer/requirements.txt` | `bootserver/answer/*` via `bootserver/answer` (narrowed in Part D); none at the root |
 
 Orca on the coordinator host is 1.4.281. `orca skills update --all --dry-run --json`
 reports pending skill updates; `skills-lock.json` pins `archify` and `archify-pr`.
@@ -125,8 +125,11 @@ by one Orca automation. No LLM runs the upgrade.
   - `lockFileMaintenance` monthly.
   - pve-orchenv: a regex custom manager for `versions.env` (with
     `# renovate: datasource=… depName=…` comments added in the same task).
-- **action1-dashboard** first settles on one lockfile in its own task (keep
-  `package-lock.json` unless the owner prefers pnpm) and records it in its `AGENTS.md`.
+- **action1-dashboard** removes `pnpm-lock.yaml` (keeping `package-lock.json`, owner
+  decision 2026-12-10) and records npm in its `AGENTS.md`. Because `allowed_scope`
+  excludes both files (`tests/test_readiness.py` pins `pnpm-lock.yaml` out of scope),
+  a person applies this change (temporarily relaxing phase B protection or using a
+  one-off scope override), not a normal Linear task.
 
 ### Part C — `dependency_review` merge path (contract-master)
 
@@ -161,8 +164,11 @@ still selects the tool versions; Antigravity reads that diff.
 
 pve-orchenv stays out of task scope (owner 2026-12-10): `requirements-dev.txt` pins the
 `test` and `lint` tools themselves, `versions.env` is operator-owned pinned build input
-(its `AGENTS.md`), and `ansible/requirements.yml` is not wanted yet. Its bumps come only
-as Renovate PRs (Part C) or from a person.
+(its `AGENTS.md`), `ansible/requirements.yml` is not wanted yet, and
+`bootserver/answer` is narrowed to `bootserver/answer/answer` and
+`bootserver/answer/tests` so tasks cannot edit `bootserver/answer/pyproject.toml`
+(installed editable by `checks.test`) or `bootserver/answer/requirements.txt`. Its
+bumps come only as Renovate PRs (Part C) or from a person.
 
 ## Steps (test first)
 
@@ -177,10 +183,10 @@ as Renovate PRs (Part C) or from a person.
    the RH1 `sudoers` rule (reviewed by a person), the automations, the policy rows,
    `tests/test_docs.py` assertions. First live use: `--dry-run`, then one skills run,
    then the next app version with the owner watching.
-4. **Part B**: owner creates the Renovate App; write one Linear task per repository for
-   `renovate.json` (and the action1-dashboard lockfile task); create the Orca
-   automation; after one weekly run, every repository has a Dependency Dashboard issue
-   and no PR.
+4. **Part B**: owner creates the Renovate App and removes `pnpm-lock.yaml` / updates
+   `AGENTS.md` in `action1-dashboard`; write one Linear task per repository for
+   `renovate.json`; create the Orca automation; after one weekly run, every repository
+   has a Dependency Dashboard issue and no PR.
 5. **Part C**: tests first in `tests/test_governance.py` (or a new
    `tests/test_dependency_review.py`): a Renovate PR within `allowed_paths` becomes a
    record; one file outside, another author or a human commit makes it ineligible; a

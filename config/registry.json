@@ -373,7 +373,8 @@
         "ansible/tasks",
         "ansible/tests",
         "ansible/worker.yml",
-        "bootserver/answer",
+        "bootserver/answer/answer",
+        "bootserver/answer/tests",
         "build/README.md",
         "docs"
       ],
