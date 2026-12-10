@@ -3,7 +3,6 @@ import contextlib
 import importlib.util
 import io
 import json
-import subprocess
 import tempfile
 import unittest
 from datetime import datetime
@@ -41,15 +40,13 @@ def skills(*ops_by_skill, not_installed=()):
 
 
 QUIET_HOSTS = {
-    "ssh -o BatchMode=yes -o ConnectTimeout=10 rh1-worker .config/orca/cli/bin/orca --version": "1.4.302\n1.4.302\n",
-    "rh1-worker .config/orca/cli/bin/orca skills update": skills(("orca-cli", "keep")),
     "orca --version": "1.4.302\n",
     "orca skills update --all --dry-run --json": skills(("orca-cli", "keep")),
 }
 
 
 def hosts(**overrides):
-    """Quiet hosts with some answers replaced; keys keep QUIET_HOSTS' order, which checks RH1 commands first."""
+    """Quiet coordinator host with some answers replaced."""
     return fake({**QUIET_HOSTS, **overrides})
 
 
@@ -131,30 +128,33 @@ class FindingTests(unittest.TestCase):
 
 
 class HostFindingTests(unittest.TestCase):
-    RH1_VERSIONS = "ssh -o BatchMode=yes -o ConnectTimeout=10 rh1-worker .config/orca/cli/bin/orca --version"
-    RH1_SKILLS = "rh1-worker .config/orca/cli/bin/orca skills update"
+    def test_retired_rh1_is_never_contacted(self):
+        calls = []
 
-    def test_matching_versions_and_kept_skills_have_no_findings(self):
+        def run(argv, text=False):
+            calls.append(argv)
+            if argv[0] == "ssh":
+                raise AssertionError("retired RH1 must not be contacted")
+            return hosts()(argv, text=text)
+
+        self.assertEqual(precheck.host_findings(run), set())
+        self.assertTrue(calls)
+        self.assertFalse(any("ssh" in argv for argv in calls))
+
+    def test_kept_skills_have_no_findings(self):
         self.assertEqual(precheck.host_findings(hosts()), set())
 
-    def test_version_skew_names_every_component(self):
-        run = hosts(**{self.RH1_VERSIONS: "Orca 1.4.299\n1.4.274\n"})
-        self.assertEqual(precheck.host_findings(run),
-                         {"orca:skew:rh3=1.4.302,rh1-cli=1.4.299,rh1-app=1.4.274"})
-
-    def test_skill_changes_and_missing_skills_per_host(self):
+    def test_skill_changes_and_missing_skills_on_rh3(self):
         run = hosts(**{
             "orca skills update --all --dry-run --json": skills(("orca-cli", "keep"), ("orca-linear", "replace"),
                                                                 ("orca-linear", "replace")),
-            self.RH1_SKILLS: skills(("orchestration", "keep"), not_installed=["orca-cli"]),
         })
         self.assertEqual(precheck.host_findings(run),
-                         {"skills:rh3:orca-linear:replace", "skills:rh1:orca-cli:not-installed"})
+                         {"skills:rh3:orca-linear:replace"})
 
-    def test_unreachable_rh1_is_one_finding_not_an_error(self):
-        run = hosts(**{self.RH1_VERSIONS: subprocess.CalledProcessError(255, "ssh"),
-                       self.RH1_SKILLS: subprocess.CalledProcessError(255, "ssh")})
-        self.assertEqual(precheck.host_findings(run), {"host:rh1:unreachable"})
+    def test_missing_rh3_skills_are_reported(self):
+        run = hosts(**{"orca skills update --all --dry-run --json": skills(not_installed=["orca-cli"])})
+        self.assertEqual(precheck.host_findings(run), {"skills:rh3:orca-cli:not-installed"})
 
     def test_local_failure_still_raises(self):
         with self.assertRaises(RuntimeError):
@@ -203,11 +203,22 @@ class MainTests(unittest.TestCase):
             self.main(directory)
             self.assertEqual(self.main(directory)[0], 1)
 
-    def test_main_ops_wakes_on_new_skew(self):
+    def test_main_ops_wakes_on_pending_rh3_skill_updates(self):
         with tempfile.TemporaryDirectory() as directory:
             self.main(directory, "ops", ops())
-            skewed = ops(host_overrides={HostFindingTests.RH1_VERSIONS: "1.4.302\n1.4.274\n"})
-            self.assertEqual(self.main(directory, "ops", skewed)[0], 0)
+            pending = ops(host_overrides={"orca skills update --all --dry-run --json":
+                                         skills(("orca-cli", "replace"))})
+            self.assertEqual(self.main(directory, "ops", pending)[0], 0)
+
+    def test_retired_rh1_findings_clear_once_then_skip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "bot-precheck-ops.json"
+            path.write_text(json.dumps({"findings": ["host:rh1:unreachable", "skills:rh1:orca-cli:replace",
+                                                     "orca:skew:rh3=1.4.302,rh1-cli=1.4.299,rh1-app=1.4.274"],
+                                        "daily": "2026-12-09"}))
+            self.assertEqual(self.main(directory, "ops", ops())[0], 0)
+            self.assertEqual(json.loads(path.read_text())["findings"], [])
+            self.assertEqual(self.main(directory, "ops", ops())[0], 1)
 
     def test_main_ops_after_daily_and_quiet_skips(self):
         with tempfile.TemporaryDirectory() as directory:
