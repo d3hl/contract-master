@@ -70,5 +70,19 @@ Consequences:
 
 ## Acceptance after merge (not a test)
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e2469977cdb6f21c84c0c1bf312b849e6db96b909118393bf27926e900c6e706 -->
+
 The first coordinator turn after the merge runs at most 2 standalone `turn-renew`
 calls, measured with `scripts/coordinator_cost.py` plus a transcript count.
+
+The coordinator prompt supersedes the original wait-only 30-minute rule above.
+It targets renewal after 45 minutes without a committed leased write or successful
+renewal, including during read-only work. On the default 60-minute lease, a
+95-minute read-only stretch can renew at minutes 45 and 90 and stay covered
+throughout. Renew early if a step could reach expiry, and split or defer work
+that cannot fit in a fresh lease. For the first turn, close out early and report
+remaining work if continuing would require a third standalone renewal.
+
+<!-- /coderabbit-ai-generated:v1 -->

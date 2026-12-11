@@ -38,15 +38,16 @@ none.
 
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:80ea30ec085f32a152af0b206a97f7232bbe3893443e30371ac869f89bb1af6a -->
+<!-- coderabbit-ai-generated-section:v1:7f1926b73df870890b48752813d9a6161432c791806cf8bccb90b99951898114 -->
 
 Hold the lease for the whole turn. Run `python3 -m contract_master turn-start`
 and keep the lease ID; if refused, stop and report.
 
-Count from the last committed leased write or successful renewal (initially from
-turn start). Run `turn-renew <lease>` at 30 minutes, including during read-only work,
-or before a step that could cross that threshold. Recent committed leased writes
-extend the lease without a separate renewal.
+Aim to run `turn-renew <lease>` after 45 minutes without a committed leased write
+or successful renewal, even during read-only work. Count from `turn-start` at first.
+Renew before a step that could reach expiry; split or defer any step that could
+outlast a fresh 60-minute lease. On the first turn after merge, close out before
+a third standalone renewal is needed and report remaining work.
 
 If the lease is lost, stop manager/provider writes, call neither `handoff` nor
 `turn-end`, and save any returned not-sent receipt (Recovery) before stopping.
