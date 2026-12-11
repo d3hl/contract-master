@@ -229,7 +229,7 @@ def summarize_reviews(records):
     """One short row per open governance record; closed records are only counted."""
     rows, closed = [], {}
     for record in records:
-        if record.get("phase") in brief.CLOSED_REVIEWS:
+        if record.get("phase") in brief.CLOSED_REVIEWS or record.get("closed_at"):
             closed[record["phase"]] = closed.get(record["phase"], 0) + 1
             continue
         row = {field: record.get(field) for field in brief.REVIEW_FIELDS}

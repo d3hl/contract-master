@@ -17,6 +17,7 @@ FINAL = ("merged", "done")
 STICKY = FINAL + ("escalated",)
 FORBIDDEN_TOP = ("version", "automation_enabled", "linear_workspace", "reviewed_master_commits")
 REGISTRY_PATH = "config/registry.json"
+MAX_PAGES = 100
 
 
 def git_run(root, *args):
@@ -201,6 +202,9 @@ class Governance:
         key = repo_id + "#" + str(pull["number"])
         head = pull["head"]["sha"]
         names = sorted(files)
+        history = list((old or {}).get("history") or [])
+        if not history or history[-1].get("head_sha") != head:
+            history.append({"head_sha": head, "base_sha": base_sha, "at": self.clock()})
         return {
             "key": key, "repo": repo_id, "number": pull["number"],
             "url": pull.get("html_url") or pull.get("url"),
@@ -211,8 +215,8 @@ class Governance:
             "verification": None,
             "changes_verdicts": (old or {}).get("changes_verdicts", 0),
             "merge_steps": {}, "merge_receipt": None, "completion": None, "reason": reason,
-            "history": list((old or {}).get("history") or [])
-                       + [{"head_sha": head, "base_sha": base_sha, "at": self.clock()}],
+            "closed_at": None, "closed_state": None,
+            "history": history,
         }
 
     def _eligibility(self, repo, block, pull, files, head_registry, merge_base_registry):
@@ -258,9 +262,14 @@ class Governance:
     def _observe_escalated(self, db, record, pull, base_sha):
         head = (pull.get("head") or {}).get("sha")
         history = list(record.get("history") or [])
-        if not history or history[-1].get("head_sha") != head or history[-1].get("base_sha") != base_sha:
+        if not history or history[-1].get("head_sha") != head:
             record["history"] = history + [{"head_sha": head, "base_sha": base_sha,
                                             "at": self.clock()}]
+            self._save(db, record)
+        elif history[-1].get("base_sha") != base_sha:
+            history[-1]["base_sha"] = base_sha
+            record["history"] = history
+            record["base_sha"] = base_sha
             self._save(db, record)
 
     def intake(self, lease, repo_id, pull, files, base_sha, head_registry=None,
@@ -280,16 +289,26 @@ class Governance:
                     self._observe_escalated(db, old, pull, base_sha)
                 return old
             if pull.get("state") == "closed":
-                if pull.get("merged") or pull.get("merged_at"):
-                    if old and (old["phase"] == "awaiting_merge" or old.get("merge_steps")):
-                        return old
-                    record = self._new_record(block, repo_id, pull, files, base_sha, old, "closed",
-                                              "Merged outside the governance path", [], checks,
-                                              merge_base_sha)
+                merged = bool(pull.get("merged") or pull.get("merged_at"))
+                if old and old["phase"] == "ineligible":
+                    record = copy.deepcopy(old)
+                    record["closed_at"] = self.clock()
+                    record["closed_state"] = "merged" if merged else "closed"
                     self._save(db, record)
                     return record
+                if old and old["phase"] == "closed":
+                    return old
+                if merged and old and (old["phase"] == "awaiting_merge" or old.get("merge_steps")):
+                    return old
+                reason = ("Merged outside the governance path" if merged else "PR is closed")
                 record = self._new_record(block, repo_id, pull, files, base_sha, old, "closed",
-                                          "PR is closed", [], checks, merge_base_sha)
+                                          reason, (old or {}).get("changes") or [], checks,
+                                          merge_base_sha)
+                if old:
+                    for name in ("verification", "merge_steps", "merge_receipt", "completion"):
+                        record[name] = copy.deepcopy(old.get(name))
+                record["closed_at"] = self.clock()
+                record["closed_state"] = "merged" if merged else "closed"
                 self._save(db, record)
                 return record
             reason, changes = self._eligibility(repo, block, pull, files, head_registry,
@@ -542,7 +561,11 @@ class GitHubReader:
         result, page = [], 1
         separator = "&" if "?" in path else "?"
         while True:
+            if page > MAX_PAGES:
+                raise ProviderError("GitHub list has more than " + str(MAX_PAGES) + " pages")
             batch = self.api(path + separator + "per_page=100&page=" + str(page))
+            if not isinstance(batch, list):
+                raise ProviderError("GitHub list response is not a list")
             result.extend(batch)
             if len(batch) < 100:
                 return result
@@ -581,7 +604,7 @@ def _registry_at(reader, name, ref):
     try:
         return json.loads(reader.content(name, REGISTRY_PATH, ref))
     except ValueError:
-        return []
+        raise ProviderError("Registry at " + ref + " is not valid JSON") from None
 
 
 def _scan_inputs(reader, name, full, tip):
@@ -625,6 +648,8 @@ def scan(engine, reader, registry, lease, root_ok):
                 results.append({"number": number, "retry": True, "error": str(exc)})
         for record in engine.list():
             if record["repo"] != repo_id or record["phase"] in FINAL:
+                continue
+            if record["phase"] == "closed" or record.get("closed_at"):
                 continue
             if record["number"] in numbers:
                 continue
