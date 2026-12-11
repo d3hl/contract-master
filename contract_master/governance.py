@@ -205,6 +205,8 @@ class Governance:
         history = list((old or {}).get("history") or [])
         if not history or history[-1].get("head_sha") != head:
             history.append({"head_sha": head, "base_sha": base_sha, "at": self.clock()})
+        elif history[-1].get("base_sha") != base_sha:
+            history[-1] = {**history[-1], "base_sha": base_sha}
         return {
             "key": key, "repo": repo_id, "number": pull["number"],
             "url": pull.get("html_url") or pull.get("url"),

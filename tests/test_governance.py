@@ -259,11 +259,13 @@ class IntakeTests(GovernanceFixture):
 
     def test_base_move_does_not_append_history(self):
         first = self.intake()
+        self.clock.now += 1
         moved = self.intake(base_sha=C)
         self.assertEqual(len(first["history"]), 1)
         self.assertEqual(len(moved["history"]), 1)
         self.assertEqual(moved["base_sha"], C)
-        self.assertEqual(moved["history"][0]["base_sha"], B)
+        self.assertEqual(moved["history"][0], {"head_sha": A, "base_sha": C,
+                                              "at": first["history"][0]["at"]})
 
     def test_escalated_base_move_does_not_append_history(self):
         record = self.verified("changes")
