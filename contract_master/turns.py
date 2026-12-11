@@ -44,10 +44,16 @@ class TurnLease:
         return {"lease": lease, "expires": iso(now + minutes * 60)}
 
     def require(self, db, lease):
-        """Fence a write inside the caller's open transaction; never opens its own."""
+        """Fence a write inside the caller's open transaction; never opens its own.
+
+        A held lease is extended in that transaction, so each committed leased write
+        renews the turn and a rolled-back one does not. A longer lease is never shortened.
+        """
+        now = self.clock()
         row = self._current(db)
-        if not row or row["lease"] != lease or row["expires"] <= self.clock():
+        if not row or row["lease"] != lease or row["expires"] <= now:
             raise ContractError("Turn lease lost or not held; stop without writes")
+        db.execute("UPDATE turn_lease SET expires=MAX(expires, ?) WHERE id=1", (now + DEFAULT_MINUTES * 60,))
 
     def end(self, lease):
         with self.store.transaction() as db:
