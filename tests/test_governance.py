@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from contract_master import brief, github, github_app, governance
 from contract_master.__main__ import clean_checkout, review_merge, summarize_reviews
@@ -259,11 +260,13 @@ class IntakeTests(GovernanceFixture):
 
     def test_base_move_does_not_append_history(self):
         first = self.intake()
+        self.clock.now += 1
         moved = self.intake(base_sha=C)
         self.assertEqual(len(first["history"]), 1)
         self.assertEqual(len(moved["history"]), 1)
         self.assertEqual(moved["base_sha"], C)
-        self.assertEqual(moved["history"][0]["base_sha"], B)
+        self.assertEqual(moved["history"][0]["base_sha"], C)
+        self.assertEqual(moved["history"][0]["at"], first["history"][0]["at"])
 
     def test_escalated_base_move_does_not_append_history(self):
         record = self.verified("changes")
@@ -471,16 +474,13 @@ class ReaderTests(unittest.TestCase):
             reader._paged("repos/example/repo/pulls?state=open")
 
     def test_paged_has_a_page_cap(self):
-        calls = {"count": 0}
-
-        def api(path):
-            calls["count"] += 1
-            return [{"number": index} for index in range(100)]
-
+        full_page = [{"number": index} for index in range(100)]
+        api = mock.Mock(side_effect=[full_page, full_page, []])
         reader = governance.GitHubReader(api=api)
-        with self.assertRaises(ProviderError):
-            reader._paged("repos/example/repo/pulls?state=open")
-        self.assertEqual(calls["count"], governance.MAX_PAGES)
+        with mock.patch.object(governance, "MAX_PAGES", 2):
+            with self.assertRaises(ProviderError):
+                reader.open_pulls("example/repo")
+        self.assertEqual(api.call_count, 2)
 
     def test_checks_rejects_non_list_check_runs(self):
         class Fake(github.GitHub):

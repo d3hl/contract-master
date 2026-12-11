@@ -2,8 +2,8 @@ import unittest
 from contextlib import contextmanager
 from unittest import mock
 
-from contract_master import github_app, merging
-from contract_master.contracts import ContractError
+from contract_master import github, github_app, merging
+from contract_master.contracts import ContractError, ProviderError
 from contract_master.github import GitHub
 from support import B, C, FakeApp, FakeReader
 
@@ -28,6 +28,15 @@ class ChecksReaderTests(unittest.TestCase):
         first = [run(i, "lint-" + str(i)) for i in range(100)]
         second = [run(200, "tests", conclusion="failure")]
         self.assertEqual(self.read([first, second], []), {"pending": [], "failed": ["tests"]})
+
+    def test_check_runs_stop_at_the_page_cap(self):
+        full_page = {"check_runs": [run(i, "lint") for i in range(100)]}
+        pages = [full_page, full_page, {"check_runs": []}, {"statuses": []}]
+        with mock.patch.object(github, "MAX_PAGES", 2):
+            with mock.patch.object(GitHub, "api", side_effect=pages) as api:
+                with self.assertRaises(ProviderError):
+                    GitHub().checks(REPO, B)
+        self.assertEqual(api.call_count, 2)
 
     def test_only_the_latest_run_per_name_counts(self):
         runs = [run(1, "tests", conclusion="failure"), run(2, "tests")]
