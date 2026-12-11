@@ -36,16 +36,27 @@ none.
 
 ## Lease
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:374e98a1710df43bc0bdc2b1f0118f4293070e0cf007d1bc242e51684e32a4ac -->
+
 Hold the lease for the whole turn, whether Orca scheduled it or a person started it.
 First run `python3 -m contract_master turn-start` and keep the lease ID; if refused,
-another turn is active: stop and report. Leased commands extend the lease; run
-`turn-renew <lease>` only before a wait that may pass 30 minutes with no leased command
-(CodeRabbit, `antigravity-verify`, a worker). If the lease is lost, stop all
+another turn is active: stop and report.
+
+Count 30 minutes from `turn-start` or the latest committed leased write or successful
+renewal. Run `turn-renew <lease>` by that deadline, even during read-only work.
+Renew before a step or wait that could cross the deadline if you cannot renew during
+it. Skip separate renewal while committed leased writes keep resetting the clock.
+
+If the lease is lost, stop all
 manager/provider writes, call neither `handoff` nor `turn-end`, save any returned
 not-sent receipt (Recovery), then stop. Pass `--lease <lease>` to every task/outbox
 mutation (`reconcile`, `claim`, reports, `prepare-dispatch`, `open-pr`, `codex-merge`,
 `handoff`, `flush`, `flush-one`, `export-handoffs`); a task token alone is not enough,
 and never recover a lost lease with one. Read-only commands take no lease.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Do not write `.state/coordinator-turn-HANDOFF.md` or any other local turn log: record
 HANDOFF only with `handoff`, and turn details in the Orca turn output.

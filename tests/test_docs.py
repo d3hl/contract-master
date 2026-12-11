@@ -263,10 +263,12 @@ class CoordinatorPromptSplitTests(unittest.TestCase):
 class TurnLeaseExtendDocsTests(unittest.TestCase):
     """docs/plans/turn-lease-extend.md (D3S-196)."""
 
-    def test_prompt_renews_only_before_long_waits(self):
+    def test_prompt_renews_by_elapsed_time_since_the_last_lease_extension(self):
         core = flat(read(CORE))
-        self.assertIn("Leased commands extend the lease; run `turn-renew <lease>` only before a wait that "
-                      "may pass 30 minutes with no leased command", core)
+        self.assertIn("Count 30 minutes from `turn-start` or the latest committed leased write or successful "
+                      "renewal", core)
+        self.assertIn("Run `turn-renew <lease>` by that deadline, even during read-only work", core)
+        self.assertIn("Skip separate renewal while committed leased writes keep resetting the clock", core)
         self.assertNotIn("at least every 30 minutes", core)
         self.assertNotIn("before every wait or long step", core)
 
