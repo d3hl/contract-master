@@ -9,7 +9,7 @@ from contract_master.contracts import ContractError, ProviderError
 from contract_master.manager import Manager
 from contract_master.outbox import Outbox
 from contract_master.store import Store
-from contract_master.turns import TurnLease
+from contract_master.turns import DEFAULT_MINUTES, TurnLease
 from support import FakeLinear, WorkflowFixture
 
 
@@ -178,7 +178,7 @@ class CoordinatorFencingTests(WorkflowFixture):
             def send(self, entry, authorize=None):
                 authorize()
                 self.calls += 1
-                now[0] += 61
+                now[0] += DEFAULT_MINUTES * 60 + 1  # outlast the lease the last leased write extended
                 raise error
 
         outbox = Outbox(self.manager.store)
@@ -217,7 +217,7 @@ class CoordinatorFencingTests(WorkflowFixture):
 
                 class SlowRead:
                     def issue(self, *args):
-                        now[0] += 61
+                        now[0] += DEFAULT_MINUTES * 60 + 1  # outlast the lease the last leased write extended
                         return {"issue": {"state": {"name": "Todo", "type": "unstarted"}}, "comments": []}
 
                     def call(self, *args, **kwargs):

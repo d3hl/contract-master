@@ -62,8 +62,9 @@ started alongside manual run 132 (both stood down by hand). Every coordinator tu
 therefore holds the manager's **turn lease** (`turn-start`, `turn-renew`,
 `turn-end`; table `turn_lease` in the manager database), and the precheck ends with
 `python3 -m contract_master turn-check`, which exits non-zero while a lease is live.
-A second turn's `turn-start` is refused. A lease left by a crashed turn expires after
-60 minutes unless renewed; a turn that finds its lease lost stops manager/provider
+A second turn's `turn-start` is refused. Every leased write that commits extends the
+lease, so a lease left by a crashed turn expires 60 minutes after its last leased write
+or renew; a turn that finds its lease lost stops manager/provider
 writes. It may only preserve an already-returned not-sent receipt in the temporary
 spool described below before stopping; it cannot record a manager HANDOFF.
 

@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -55,6 +56,66 @@ class TurnLeaseTests(unittest.TestCase):
         self.clock.now += 120
         self.lease.renew(first, 60)
         with self.assertRaises(ContractError): self.lease.start(60)
+
+    def expires(self):
+        with self.lease.store.transaction(write=False) as db:
+            return db.execute("SELECT expires FROM turn_lease WHERE id=1").fetchone()[0]
+
+    def test_leased_write_extends_the_lease(self):
+        first = self.lease.start(60)["lease"]
+        self.clock.now += 50 * 60
+        with self.lease.store.transaction() as db:
+            self.lease.require(db, first)
+        self.assertEqual(self.expires(), self.clock.now + 60 * 60)
+        self.clock.now += 59 * 60  # past the original 60 minutes, inside the extension
+        with self.assertRaises(ContractError): self.lease.check()
+        with self.lease.store.transaction() as db:
+            self.lease.require(db, first)
+
+    def test_short_lease_grows_and_long_lease_is_not_shortened(self):
+        short = self.lease.start(30)["lease"]
+        with self.lease.store.transaction() as db:
+            self.lease.require(db, short)
+        self.assertEqual(self.expires(), self.clock.now + 60 * 60)
+        self.lease.renew(short, 120)
+        with self.lease.store.transaction() as db:
+            self.lease.require(db, short)
+        self.assertEqual(self.expires(), self.clock.now + 120 * 60)
+
+    def test_rolled_back_write_does_not_extend(self):
+        first = self.lease.start(60)["lease"]
+        before = self.expires()
+        self.clock.now += 50 * 60
+        with self.assertRaises(RuntimeError):
+            with self.lease.store.transaction() as db:
+                self.lease.require(db, first)
+                raise RuntimeError("write failed")
+        self.assertEqual(self.expires(), before)
+
+    def test_expired_or_replaced_lease_is_refused_without_extension(self):
+        first = self.lease.start(60)["lease"]
+        self.clock.now += 61 * 60
+        with self.assertRaises(ContractError):
+            with self.lease.store.transaction() as db:
+                self.lease.require(db, first)
+        self.assertLess(self.expires(), self.clock.now)
+        second = self.lease.start(60)["lease"]
+        before = self.expires()
+        self.clock.now += 10 * 60
+        with self.assertRaises(ContractError):
+            with self.lease.store.transaction() as db:
+                self.lease.require(db, first)
+        self.assertEqual(self.expires(), before)
+        self.lease.end(second)
+
+    def test_manager_write_extends_the_lease(self):
+        from contract_master.manager import Manager
+        self.clock.now = time.time()  # Manager checks with the real clock
+        first = self.lease.start(30)["lease"]
+        manager = Manager(self.path, {"reviewed_master_commits": [], "repositories": {}}, lease=first)
+        with manager.store.transaction():
+            pass
+        self.assertGreater(self.expires(), self.clock.now + 59 * 60)
 
     def test_precheck_exit_codes(self):
         registry = Path(self.path.parent) / "registry.json"

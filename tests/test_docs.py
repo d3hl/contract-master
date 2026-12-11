@@ -260,6 +260,21 @@ class CoordinatorPromptSplitTests(unittest.TestCase):
         self.assertIn("not-sent receipt (Recovery)", flat(read(CORE)))
 
 
+class TurnLeaseExtendDocsTests(unittest.TestCase):
+    """docs/plans/turn-lease-extend.md (D3S-196)."""
+
+    def test_prompt_renews_only_before_long_waits(self):
+        core = flat(read(CORE))
+        self.assertIn("Leased commands extend the lease; run `turn-renew <lease>` only before a wait that "
+                      "may pass 30 minutes with no leased command", core)
+        self.assertNotIn("at least every 30 minutes", core)
+        self.assertNotIn("before every wait or long step", core)
+
+    def test_orca_doc_says_leased_writes_extend(self):
+        orca = flat(read("docs/operations/orca.md"))
+        self.assertIn("60 minutes after its last leased write", orca)
+
+
 class CoordinatorTokenPhase2Tests(unittest.TestCase):
     """docs/plans/coordinator-token-reduction.md, Phase 2."""
 

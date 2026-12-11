@@ -38,8 +38,9 @@ none.
 
 Hold the lease for the whole turn, whether Orca scheduled it or a person started it.
 First run `python3 -m contract_master turn-start` and keep the lease ID; if refused,
-another turn is active: stop and report. Run `turn-renew <lease>` before every wait or
-long step and at least every 30 minutes. If the lease is lost, stop all
+another turn is active: stop and report. Leased commands extend the lease; run
+`turn-renew <lease>` only before a wait that may pass 30 minutes with no leased command
+(CodeRabbit, `antigravity-verify`, a worker). If the lease is lost, stop all
 manager/provider writes, call neither `handoff` nor `turn-end`, save any returned
 not-sent receipt (Recovery), then stop. Pass `--lease <lease>` to every task/outbox
 mutation (`reconcile`, `claim`, reports, `prepare-dispatch`, `open-pr`, `codex-merge`,
