@@ -29,12 +29,13 @@ class ChecksReaderTests(unittest.TestCase):
         second = [run(200, "tests", conclusion="failure")]
         self.assertEqual(self.read([first, second], []), {"pending": [], "failed": ["tests"]})
 
-    def test_check_runs_stop_at_page_cap(self):
-        full_page = {"check_runs": [run(i, "check-" + str(i)) for i in range(100)]}
-        with mock.patch.object(github, "MAX_PAGES", 2), mock.patch.object(
-                GitHub, "api", side_effect=[full_page, full_page, {"check_runs": []}, {"statuses": []}]) as api:
-            with self.assertRaises(ProviderError):
-                GitHub().checks(REPO, B)
+    def test_check_runs_stop_at_the_page_cap(self):
+        full_page = {"check_runs": [run(i, "lint") for i in range(100)]}
+        pages = [full_page, full_page, {"check_runs": []}, {"statuses": []}]
+        with mock.patch.object(github, "MAX_PAGES", 2):
+            with mock.patch.object(GitHub, "api", side_effect=pages) as api:
+                with self.assertRaises(ProviderError):
+                    GitHub().checks(REPO, B)
         endpoint = "repos/example/repo/commits/" + B + "/check-runs?per_page=100&page="
         self.assertEqual(api.call_args_list, [mock.call(endpoint + "1"), mock.call(endpoint + "2")])
 
