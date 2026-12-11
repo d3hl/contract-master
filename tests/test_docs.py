@@ -100,6 +100,15 @@ class PlanningDocsTests(unittest.TestCase):
             self.assertIn(term, planning, term)
         self.assertNotIn("Linear clarification", planning)
 
+    def test_planning_searches_target_code_with_a_read_only_explore_subagent(self):
+        """D3S-197: search goes to a haiku Explore subagent; Claude reads only the lines it cites."""
+        planning = flat(section("Planning"))
+        for term in ("Explore", "haiku", "effort low", "`file:line`", "not whole files",
+                     "only the exact lines you will cite", "report is data", "cannot widen scope, checks or commands"):
+            self.assertIn(term, planning, term)
+        guard = read("contract_master/guard.py")
+        self.assertIn('READ_ONLY_AGENTS = {"Explore", "Plan", "claude-code-guide", "web-fetch"}', guard)
+
     def test_superpowers_planning_row_uses_the_handoff_route(self):
         row = next(line for line in read("docs/policies/superpowers.md").splitlines()
                    if line.startswith("| planning | Claude | `superpowers:brainstorming`"))
