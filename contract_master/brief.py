@@ -48,7 +48,8 @@ def review_rows(db):
     rows = db.execute("SELECT data FROM pr_reviews ORDER BY key").fetchall()
     records = [json.loads(row[0]) for row in rows]
     return [{field: record.get(field) for field in REVIEW_FIELDS}
-            for record in records if record.get("phase") not in CLOSED_REVIEWS]
+            for record in records
+            if record.get("phase") not in CLOSED_REVIEWS and not record.get("closed_at")]
 
 
 def turn_brief(store, registry, orca, spool=None):

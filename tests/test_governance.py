@@ -6,9 +6,10 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from contract_master import github_app, governance
-from contract_master.__main__ import clean_checkout, review_merge
+from contract_master import brief, github, github_app, governance
+from contract_master.__main__ import clean_checkout, review_merge, summarize_reviews
 from contract_master.contracts import ContractError, ProviderError
 from contract_master.store import Store
 from contract_master.turns import TurnLease
@@ -74,10 +75,13 @@ class ScanAPI:
     def __init__(self, pulls, files, contents, tip, merge_base):
         self.pulls, self.files, self.contents = pulls, files, contents
         self.tip, self.merge_base = tip, merge_base
+        self.calls = []
 
     def __call__(self, path):
+        self.calls.append(path)
         if path.startswith("repos/example/repo/pulls?state=open"):
-            return [self.pulls[number] for number in sorted(self.pulls)]
+            return [self.pulls[number] for number in sorted(self.pulls)
+                    if self.pulls[number].get("state", "open") == "open"]
         if "/pulls/" in path and path.endswith("/files?per_page=100&page=1"):
             number = int(path.split("/pulls/")[1].split("/")[0])
             return self.files[number][:100]
@@ -191,7 +195,91 @@ class IntakeTests(GovernanceFixture):
     def test_closed_unmerged_pr_is_recorded_closed(self):
         record = self.intake(pull=pull(state="closed"))
         self.assertEqual(record["phase"], "closed")
+        self.assertEqual(record["closed_state"], "closed")
         self.assertEqual(self.intake(pull=pull(state="closed"))["phase"], "closed")
+
+    def test_merged_after_verifying_is_closed_outside_with_evidence(self):
+        record = self.verified("changes")
+        closed = self.intake(pull=pull(state="closed", merged=True,
+                                       merged_at="2026-11-01T00:00:00Z"))
+        self.assertEqual(closed["phase"], "closed")
+        self.assertEqual(closed["reason"], "Merged outside the governance path")
+        self.assertEqual(closed["verification"], record["verification"])
+        self.assertEqual(closed["changes"], record["changes"])
+        self.assertEqual(closed["closed_state"], "merged")
+        self.assertIsNotNone(closed["closed_at"])
+
+    def test_merged_after_awaiting_merge_keeps_resumable_record(self):
+        self.verified()
+        record = self.gov.get(KEY)
+        self.gov._step(self.lease, KEY, record["head_sha"], "check", "posted")
+        record = self.gov.get(KEY)
+        self.assertEqual(record["phase"], "awaiting_merge")
+        self.assertTrue(record["merge_steps"])
+        closed = self.intake(pull=pull(state="closed", merged=True,
+                                       merged_at="2026-11-01T00:00:00Z"))
+        self.assertEqual(closed["phase"], "awaiting_merge")
+        self.assertEqual(closed["verification"], record["verification"])
+        self.assertEqual(closed["merge_steps"], record["merge_steps"])
+
+    def test_closed_unmerged_keeps_evidence(self):
+        self.verified()
+        record = self.gov.get(KEY)
+        self.gov._step(self.lease, KEY, record["head_sha"], "check", "posted")
+        record = self.gov.get(KEY)
+        self.assertTrue(record["merge_steps"])
+        closed = self.intake(pull=pull(state="closed"))
+        self.assertEqual(closed["phase"], "closed")
+        self.assertEqual(closed["reason"], "PR is closed")
+        self.assertEqual(closed["verification"], record["verification"])
+        self.assertEqual(closed["merge_steps"], record["merge_steps"])
+
+    def test_closed_ineligible_is_not_an_open_review(self):
+        record = self.intake(files=["README.md"])
+        self.assertEqual(record["phase"], "ineligible")
+        closed = self.intake(files=["README.md"],
+                             pull=pull(state="closed", merged=True,
+                                       merged_at="2026-11-01T00:00:00Z"))
+        with self.store.transaction(write=False) as db:
+            rows = brief.review_rows(db)
+        self.assertNotIn(KEY, [row["key"] for row in rows])
+        summary = summarize_reviews([closed])
+        self.assertEqual(summary["rows"], [])
+        self.assertEqual(summary["closed"]["ineligible"], 1)
+
+    def test_closed_ineligible_keeps_reason_and_state(self):
+        record = self.intake(files=["README.md"])
+        self.assertEqual(record["phase"], "ineligible")
+        closed = self.intake(files=["README.md"],
+                             pull=pull(state="closed", merged=True,
+                                       merged_at="2026-11-01T00:00:00Z"))
+        self.assertEqual(closed["phase"], "ineligible")
+        self.assertEqual(closed["reason"], record["reason"])
+        self.assertEqual(closed["closed_state"], "merged")
+        self.assertIsNotNone(closed["closed_at"])
+
+    def test_base_move_does_not_append_history(self):
+        first = self.intake()
+        self.clock.now += 1
+        moved = self.intake(base_sha=C)
+        self.assertEqual(len(first["history"]), 1)
+        self.assertEqual(len(moved["history"]), 1)
+        self.assertEqual(moved["base_sha"], C)
+        self.assertEqual(moved["history"][0]["head_sha"], A)
+        self.assertEqual(moved["history"][0]["base_sha"], C)
+        self.assertEqual(moved["history"][0]["at"], first["history"][0]["at"])
+
+    def test_escalated_base_move_does_not_append_history(self):
+        record = self.verified("changes")
+        second = self.evidence(record, "changes")
+        second["corrections"] = ["Also correct the onboarding example"]
+        escalated = self.gov.verify(self.lease, KEY, second)
+        self.assertEqual(escalated["phase"], "escalated")
+        before = len(escalated["history"])
+        observed = self.intake(base_sha=C)
+        self.assertEqual(observed["phase"], "escalated")
+        self.assertEqual(len(observed["history"]), before)
+        self.assertEqual(observed["base_sha"], C)
 
     def test_merged_record_is_never_rewritten(self):
         record = self.verified()
@@ -380,6 +468,39 @@ class ChangedPathsTests(unittest.TestCase):
                     governance.changed_paths(pull_data, files)
 
 
+class ReaderTests(unittest.TestCase):
+    def test_paged_rejects_non_list(self):
+        reader = governance.GitHubReader(api=lambda path: {"message": "bad"})
+        with self.assertRaises(ProviderError):
+            reader._paged("repos/example/repo/pulls?state=open")
+
+    def test_paged_has_a_page_cap(self):
+        full_page = [{"number": index} for index in range(100)]
+        api = mock.Mock(side_effect=[full_page, full_page, []])
+        reader = governance.GitHubReader(api=api)
+        with mock.patch.object(governance, "MAX_PAGES", 2):
+            with self.assertRaises(ProviderError):
+                reader.open_pulls("example/repo")
+        self.assertEqual(api.call_count, 2)
+
+    def test_checks_rejects_non_list_check_runs(self):
+        class Fake(github.GitHub):
+            @staticmethod
+            def api(path):
+                if "check-runs" in path:
+                    return {"message": "bad"}
+                return {"statuses": []}
+
+        with self.assertRaises(ProviderError):
+            Fake().checks("https://github.com/example/repo", A)
+
+    def test_registry_at_rejects_invalid_json(self):
+        reader = governance.GitHubReader(api=lambda path: {
+            "encoding": "base64", "content": base64.b64encode(b"not json").decode()})
+        with self.assertRaises(ProviderError):
+            governance._registry_at(reader, "example/repo", A)
+
+
 class ScanTests(GovernanceFixture):
     def setUp(self):
         super().setUp()
@@ -437,6 +558,43 @@ class ScanTests(GovernanceFixture):
         self.assertEqual(records["example/repo#9"]["phase"], "verifying")
         retry = {item["number"] for item in result["records"] if item.get("retry")}
         self.assertEqual(retry, {4, 5, 6})
+
+    def test_scan_skips_closed_and_closed_ineligible_records(self):
+        with self.store.transaction() as db:
+            db.execute("INSERT OR REPLACE INTO pr_reviews VALUES(?,?)", (
+                "example/repo#1", json.dumps({
+                    "key": "example/repo#1", "repo": "example/repo", "number": 1,
+                    "phase": "closed", "closed_at": 1.0, "history": [], "files": []})))
+            db.execute("INSERT OR REPLACE INTO pr_reviews VALUES(?,?)", (
+                "example/repo#2", json.dumps({
+                    "key": "example/repo#2", "repo": "example/repo", "number": 2,
+                    "phase": "ineligible", "closed_at": 1.0, "history": [], "files": []})))
+        api = ScanAPI({}, {}, {}, B, MB)
+        reader = governance.GitHubReader(api=api)
+        governance.scan(self.gov, reader, self.registry, self.lease, lambda tip: True)
+        self.assertFalse(any("/pulls/1" in path or "/pulls/2" in path for path in api.calls))
+
+    def test_scan_ignores_closed_pulls_without_records(self):
+        self.pulls[1].update(state="closed", merged=True,
+                             merged_at="2026-11-01T00:00:00Z")
+        api = ScanAPI(self.pulls, self.files, self.contents, B, MB)
+        reader = governance.GitHubReader(api=api)
+        governance.scan(self.gov, reader, self.registry, self.lease, lambda tip: True)
+        self.assertIsNone(self.gov.get("example/repo#1"))
+
+    def test_reopened_closed_pr_is_reevaluated(self):
+        self.pulls[1]["changed_files"] = 2
+        self.files[1] = [{"filename": "config/registry.json"},
+                         {"filename": "docs/onboarding/repositories.md"}]
+        reader = governance.GitHubReader(api=ScanAPI(self.pulls, self.files, self.contents, B, MB))
+        governance.scan(self.gov, reader, self.registry, self.lease, lambda tip: True)
+        self.assertEqual(self.gov.get("example/repo#1")["phase"], "verifying")
+        self.pulls[1].update(state="closed", merged=True, merged_at="2026-11-01T00:00:00Z")
+        governance.scan(self.gov, reader, self.registry, self.lease, lambda tip: True)
+        self.assertEqual(self.gov.get("example/repo#1")["phase"], "closed")
+        self.pulls[1].update(state="open", merged=False, merged_at=None)
+        governance.scan(self.gov, reader, self.registry, self.lease, lambda tip: True)
+        self.assertEqual(self.gov.get("example/repo#1")["phase"], "verifying")
 
 
 class RefreshTests(GovernanceFixture):

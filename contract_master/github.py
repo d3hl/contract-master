@@ -4,6 +4,8 @@ import re
 import subprocess
 from .contracts import ContractError, ProviderError
 
+MAX_PAGES = 100
+
 
 def latest_reviews(reviews):
     """Latest decision per reviewer; later dismissals/changes-requested replace earlier ones."""
@@ -61,7 +63,12 @@ class GitHub:
         endpoint = "repos/" + _repo(repository_url) + "/commits/" + commit
         runs, page = [], 1
         while True:
-            batch = self.api(endpoint + "/check-runs?per_page=100&page=" + str(page))["check_runs"]
+            if page > MAX_PAGES:
+                raise ProviderError("GitHub check-runs list has more than " + str(MAX_PAGES) + " pages")
+            value = self.api(endpoint + "/check-runs?per_page=100&page=" + str(page))
+            if not isinstance(value, dict) or not isinstance(value.get("check_runs"), list):
+                raise ProviderError("GitHub check-runs response is not a list")
+            batch = value["check_runs"]
             runs.extend(batch)
             if len(batch) < 100:
                 break
