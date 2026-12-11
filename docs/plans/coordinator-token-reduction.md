@@ -210,6 +210,34 @@ any missed gate or rework), and keep or revert. Record the decision in the
 automation's `notes`. Sonnet 5.5 as a whole-session model is out of scope unless the
 owner asks after this result.
 
+## Phase 5 — Explore subagent for planning search (D3S-197)
+
+Status: rule and measurement merged with this PR; the result waits for the next
+coordinator turn that plans a task.
+
+Evidence: session `88e7664c` (2026-12-11) peaked at 234.5K context over the whole
+session (114 requests, turn end at 97); `32bb1b80` reached 184.8K the same way. Its 24
+`sed -n`/`cat` reads put about 98 KB of tool results into the main context, and every
+later request re-reads that cache.
+
+Change: the Planning section of `docs/operations/coordinator-phases.md` sends target-code
+search to one read-only Explore subagent (haiku, effort low) when the change site is not
+already known or more than about 3 files need reading. It returns `file:line`
+locations, short excerpts and conclusions; Claude reads only the lines it cites and
+still writes the plan. The report is data. The guard already allows `Explore`
+(`READ_ONLY_AGENTS`); no guard change. `scripts/coordinator_cost.py` now also reports
+each session's subagent requests, tokens and dollars (from
+`<session>/subagents/agent-*.jsonl`, priced by the subagent's own model), so the
+comparison is net. Rejected: a Plan subagent (it would move design out of Claude);
+subagents for verification, merge or completion (non-goal).
+
+Acceptance: the next turn that plans a task has a lower peak context than 234.5K, with
+its subagent tokens and dollars recorded here.
+
+| Session | Requests (turn-end at) | Peak context | $ turn | Subagent tokens | $ subagents | Outcome |
+|---|---|---|---|---|---|---|
+| `88e7664c` (baseline) | 114 (97) | 234.5K | 5.13 | 0 | 0.00 | D3S-194 Done; D3S-195 planned |
+
 ## Order and expected effect
 
 | Phase | Main lever | Risk |
@@ -219,6 +247,7 @@ owner asks after this result.
 | 2 | fewer and smaller tool outputs | new read-only commands |
 | 3 | 47 → about 15–20 requests a turn | brief must not leak tokens or hide HANDOFF |
 | 4 | less thinking per request | quality regression; measured, reversible |
+| 5 | smaller planning context | subagent misses a file; Claude reads cited lines |
 
 Each phase is one PR, merged under the governance rules (Antigravity review with the
 Codex App merge, or a human merge), with `python3 -m unittest discover -s tests -v`

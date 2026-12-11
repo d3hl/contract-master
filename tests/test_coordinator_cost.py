@@ -115,13 +115,42 @@ class CoordinatorCostTests(unittest.TestCase):
         self.assertEqual(cost.default_directory(Path("/home/d3/orca/workspaces/Main/contract-master")).name,
                          "-home-d3-orca-workspaces-Main-contract-master")
 
+    def test_subagents_are_priced_by_their_model_and_kept_out_of_the_peak(self):
+        """Claude Code writes a subagent's requests to <session>/subagents/agent-*.jsonl (D3S-197)."""
+        with tempfile.TemporaryDirectory() as directory:
+            main = self.write(directory, "abcdef12-main", [
+                assistant("r1", usage(0, 100000, 0), "python3 -m contract_master turn-start"), granted("r1")])
+            nested = Path(directory) / "abcdef12-main" / "subagents"
+            nested.mkdir(parents=True)
+            self.write(nested, "agent-a1", [
+                dict(assistant("s1", usage(0, 50000, 1000, ttl="5m"), model="claude-haiku-5-5"), isSidechain=True),
+                dict(assistant("s2", usage(150000, 0, 1000), model="claude-haiku-5-5"), isSidechain=True)])
+            self.write(nested, "agent-a2", [assistant("s3", usage(0, 0, 1000000), model="claude-sonnet-5-5")])
+            row = cost.session(main)
+            rows = cost.sessions(Path(directory), limit=10)
+        self.assertEqual([r["session"] for r in rows], ["abcdef12"])
+        self.assertEqual(row["requests"], 1)
+        self.assertEqual(row["peak_context"], 100001)
+        self.assertEqual(row["subagent_requests"], 3)
+        self.assertEqual(row["subagent_tokens"], 50001 + 1000 + 150001 + 1000 + 1 + 1000000)
+        # s1: haiku under 100K: 50K 5m writes at $0.125/M + 1K output at $0.50/M (+1 input token)
+        # s2: haiku over 100K: 150K reads at $0.05/M + 1K output at $2.50/M (+1 input token at $0.50/M)
+        # s3: sonnet: 1M output at $10/M (+1 input token at $2/M)
+        expected = (50000 * 0.125 + 1000 * 0.5 + 0.1 + 150000 * 0.05 + 1000 * 2.5 + 0.5 + 10e6 + 2) / 1e6
+        self.assertAlmostEqual(row["usd_subagents"], expected, places=7)
+        self.assertAlmostEqual(row["usd_turn"], 0.800004, places=6)
+
+    def test_unknown_models_are_priced_as_opus(self):
+        self.assertEqual(cost.usd(usage(0, 0, 1000000), "claude-something-new"), 20.000004)
+
     def test_table_has_one_row_per_session(self):
         rows = [{"session": "abc", "start": "2026-12-08T20:09", "requests": 3, "turn_end_request": 2,
                  "first_context": 47644, "peak_context": 155784, "usd_turn": 1.71, "usd_after": 0.77,
-                 "after_share": 0.31}]
+                 "after_share": 0.31, "subagent_requests": 4, "subagent_tokens": 61234, "usd_subagents": 0.012}]
         table = cost.table(rows)
         self.assertEqual(len(table.splitlines()), 3)
-        self.assertIn("| `abc` | 2026-12-08T20:09 | 3 (2) | 47.6K | 155.8K | 1.71 | 0.77 | 31% |", table)
+        self.assertIn("| `abc` | 2026-12-08T20:09 | 3 (2) | 47.6K | 155.8K | 1.71 | 0.77 | 31% | 4 | 61.2K | 0.01 |",
+                      table)
 
 
 if __name__ == "__main__":
