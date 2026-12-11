@@ -42,6 +42,12 @@ gets no new HANDOFF while it waits. Record the plan only through the manager; wr
 
 ## Dispatch
 
+Run `prepare-dispatch --live` right before `worker-start`. Without `--live` it is not a
+dry run (unlike `open-pr` and `codex-merge`): it records a simulated dispatch, spends an
+attempt and moves the task to `implementing`. If that happened and no worker started (no
+Orca receipt, no output commit), `prepare-dispatch --live` replaces the simulated
+dispatch with the same attempt and a new request ID.
+
 Dispatch verified DeepSeek runners through Orca only. The runner's `environment`
 (`alma-worker`, user `worker` on the AlmaLinux worker VM) names the paired worker
 server: start its worker with `--on alma-worker` (Orca refuses `--environment` on

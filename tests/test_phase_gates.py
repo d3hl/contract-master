@@ -13,7 +13,8 @@ ALLOWED = {
     "claim": {"planning", "ready", "implementing", "verifying", "rework", "awaiting_review"},
     "pin_context": {"planning"},
     "record_plan": {"planning"},
-    "prepare_dispatch": {"ready", "rework"},
+    # implementing: only a live dispatch replacing an unstarted simulated one (contract-master-50o).
+    "prepare_dispatch": {"ready", "rework", "implementing"},
     "implementation": {"implementing"},
     "verify": {"verifying"},
     # Not rework: a new head there must go through prepare_dispatch so the attempt cap holds.

@@ -312,14 +312,30 @@ class Manager:
             if live and not gates_open:
                 raise ContractError("Live activation gates are not satisfied")
             context.load(task["context"], repo["required_context"])
-            if task["attempt"] >= 2:
-                raise ContractError("Implementation attempt limit reached")
-            task["attempt"] += 1
-            phases.advance(task, "implementing")
+            if task["phase"] == "implementing":
+                # Only a live dispatch replaces a simulated one that never reached Orca; the attempt is kept.
+                self._replaceable_simulation(task, live)
+                task.setdefault("replaced_simulated_requests", []).append(task["dispatch_request_id"])
+            else:
+                if task["attempt"] >= 2:
+                    raise ContractError("Implementation attempt limit reached")
+                task["attempt"] += 1
+                phases.advance(task, "implementing")
             task["dispatch_mode"] = "live" if live else "simulated"
             task["dispatch_request_id"] = str(uuid.uuid4())
             Store.save(db, task)
             return self.envelope(task)
+
+    @staticmethod
+    def _replaceable_simulation(task, live):
+        if not live:
+            raise ContractError("Only a live dispatch may replace the current dispatch")
+        if task.get("dispatch_mode") != "simulated":
+            raise ContractError("Only a simulated dispatch may be replaced")
+        if task.get("orca_receipts"):
+            raise ContractError("Dispatch has an Orca receipt; recover it instead of replacing it")
+        if task.get("output_commit"):
+            raise ContractError("Dispatch already has an output commit")
 
     @staticmethod
     def envelope(task):

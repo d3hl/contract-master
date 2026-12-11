@@ -9,7 +9,8 @@ ALL = ACTIVE + SETTLED
 OPERATIONS = {
     "pin_context": ("planning",),
     "record_plan": ("planning",),
-    "prepare_dispatch": ("ready", "rework"),
+    # implementing: only a live dispatch replacing a simulated one that never reached Orca.
+    "prepare_dispatch": ("ready", "rework", "implementing"),
     "implementation": ("implementing",),
     "verify": ("verifying",),
     # Not rework: new work there must go through prepare_dispatch so the attempt cap holds.
