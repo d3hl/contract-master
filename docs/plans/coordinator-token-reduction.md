@@ -191,6 +191,19 @@ request. The two A/B turns are the scheduled runs of 2026-12-10 and 2026-12-11
 (12:00 SGT). An idle turn gives cost evidence only; quality evidence (missed gate or
 rework) needs a turn that plans, verifies or completes a task.
 
+Result (2026-12-11): reverted to `--effort high` by the owner. The second A/B turn was a
+manual run (run 840) because the precheck skipped the scheduled one.
+
+| Session | Requests (turn-end at) | Peak context | $ turn | $ per request | Outcome |
+|---|---|---|---|---|---|
+| `75ced656` (12-10, scheduled) | 25 (24) | 89.8K | 1.18 | 0.047 | short turn |
+| `88e7664c` (12-11, run 840) | 98 (97) | 210.4K | 5.13 | 0.052 | D3S-194 merged and Done; D3S-195 planned |
+
+Medium cost about 15% less per request than the baseline ($0.054–0.066), and turn cost
+still tracked request count. Run 840 ran `prepare-dispatch` without `--live`, which
+records a simulated dispatch, and so spent D3S-195's attempt 1 with no worker started.
+That missed gate outweighs the saving; two turns are too few to tie it to effort alone.
+
 Run Opus 5.5 with `--effort medium` in `config/orca-automation.json` for an agreed
 number of turns, compare against the Phase 0 baseline (cost per completed task, plus
 any missed gate or rework), and keep or revert. Record the decision in the

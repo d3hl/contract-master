@@ -35,6 +35,6 @@ lives in Linear and the manager database.
 ## Next action
 
 - I-3 is complete: D3S-175 to D3S-179 and D3S-181 are merged (#102, #103, #105–#108).
-- [Token plan](../plans/coordinator-token-reduction.md) Phase 4 (D1) runs: `--effort medium`
-  live since 2026-12-09 for the 12:00 SGT turns of 12-10 and 12-11. Then run
-  `scripts/coordinator_cost.py`, compare with Phase 0, keep or revert, record it in `notes`.
+- [Token plan](../plans/coordinator-token-reduction.md) Phase 4 (D1) is decided: the owner
+  reverted the coordinator to `--effort high` on 2026-12-11 after a missed gate in the medium
+  turn (run 840 spent D3S-195's attempt 1 with a simulated `prepare-dispatch`). Recorded in `notes`.
