@@ -36,3 +36,17 @@ person removes that label, which approves the issue (`docs/policies/workflow.md`
 
 Run `python3 -m unittest discover -s tests -v`. Architecture, conventions and the
 reading list are in [AGENTS.md](AGENTS.md).
+
+## Agent skills
+
+### Issue tracker
+
+Linear (registered project), Claude-written issues held by `needs-approval`; contract-master bugs in Beads. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Triage roles map to existing Linear states and labels (`type:*`, `manual`, Triage, Canceled); no new labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
