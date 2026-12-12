@@ -7,7 +7,7 @@ import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from . import context, github, github_app, merging, phases
+from . import context, evidence as evidence_checks, github, github_app, merging, phases
 from .contracts import ContractError, digest, safe_path, validate, within
 from .store import Store
 
@@ -531,7 +531,8 @@ class Manager:
             Store.save(db, current)
         return receipt
 
-    def complete(self, task_id, token, evidence):
+    def complete(self, task_id, token, evidence, trees=None):
+        """Final acceptance. `trees` comes from the CLI's own Git read, never from the evidence file."""
         validate("completion", evidence)
         with self.store.transaction() as db:
             task = self._owned(db, task_id, token, "complete")
@@ -542,12 +543,14 @@ class Manager:
             receipt = task.get("merge_receipt")
             if not receipt or any(evidence[k] != receipt[k] for k in MERGE_FIELDS):
                 raise ContractError("Independent provider confirmation of Codex review and merge required")
-            self._checks(task, evidence["checks"], evidence["merged_commit"])
-            task.update(completion=evidence)
+            reused = evidence_checks.merged_checks(evidence, task["issue"]["required_checks"],
+                                                   verification["checks"], trees)
+            completion = dict(evidence, checks_reused=reused) if reused else evidence
+            task.update(completion=completion)
             phases.advance(task, "done")
             Store.save(db, task)
             identifier = task["issue"]["identifier"]
-            queue_comment(db, task_id + ":completion", identifier, "COMPLETION\n" + json.dumps(evidence, indent=2))
+            queue_comment(db, task_id + ":completion", identifier, "COMPLETION\n" + json.dumps(completion, indent=2))
             queue_status(db, task_id + ":done", identifier, "Done")
 
     def release(self, task_id, token, settlement_evidence):

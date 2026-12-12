@@ -7,7 +7,7 @@ import time
 import urllib.parse
 from contextlib import contextmanager
 
-from . import github, github_app, merging
+from . import evidence as evidence_checks, github, github_app, merging
 from .contracts import ContractError, ProviderError, digest, safe_path, validate, within
 from .turns import TurnLease
 
@@ -479,8 +479,10 @@ class Governance:
         self._step(lease, key, head, "merged", head)
         return self._reconcile(lease, key, head, reader, repo_url, url, identity)
 
-    def confirm(self, lease, key, evidence):
-        """Record Claude's final acceptance of the provider-merged commit."""
+    def confirm(self, lease, key, evidence, trees=None):
+        """Record Claude's final acceptance of the provider-merged commit.
+
+        `trees` comes from the CLI's own Git read, never from the evidence file."""
         validate("governance-completion", evidence)
         with self.store.transaction() as db:
             self._require(db, lease)
@@ -501,13 +503,9 @@ class Governance:
                 raise ContractError("Merged commit does not match the provider receipt")
             if evidence["merger"] != receipt.get("merger"):
                 raise ContractError("Completion merger does not match the provider receipt")
-            ids = [item["id"] for item in evidence["checks"]]
-            if len(ids) != len(set(ids)) or set(ids) != set(record["checks"]):
-                raise ContractError("Governance check set differs")
-            if any(item["commit"] != evidence["merged_commit"] or not item["passed"]
-                   for item in evidence["checks"]):
-                raise ContractError("Checks must pass on the merged commit")
-            record["completion"] = evidence
+            stored = (record.get("verification") or {}).get("checks")
+            reused = evidence_checks.merged_checks(evidence, record["checks"], stored, trees)
+            record["completion"] = dict(evidence, checks_reused=reused) if reused else evidence
             record["phase"] = "done"
             self._save(db, record)
             return record

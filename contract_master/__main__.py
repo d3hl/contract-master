@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from . import brief, context, github, github_app, governance, turns
+from . import brief, context, evidence, github, github_app, governance, turns
 from .adapters import Intake, LinearTransport, Orca, latest_handoff, validate_issue
 from .contracts import ContractError, ROOT
 from .manager import Manager
@@ -111,6 +111,9 @@ def parser():
             command.add_argument("--summary", action="store_true")
         if name == "tasks":
             command.add_argument("--issue")
+        if name in ("complete", "review-confirm"):
+            # A checkout holding both commits: the manager compares their trees itself (D3S-198).
+            command.add_argument("--workspace")
     return root
 
 
@@ -135,6 +138,9 @@ def run(args):
             return lease.renew(args.lease, args.minutes)
         return lease.end(args.lease) if command == "turn-end" else lease.check()
     manager = Manager(args.database, registry, lease=getattr(args, "lease", None))
+    if command == "complete":
+        report = read(args.file)
+        return manager.complete(args.task, args.token, report, trees=completion_trees(args, report))
     if command in REPORT_METHODS:
         return getattr(manager, REPORT_METHODS[command])(args.task, args.token, read(args.file))
     if command == "doctor":
@@ -195,6 +201,13 @@ def run(args):
     raise ContractError("Unknown command: " + command)
 
 
+def completion_trees(args, report):
+    """Both trees read from Git in --workspace, or None: the merged-commit checks are then required."""
+    if not args.workspace:
+        return None
+    return evidence.tree_match(args.workspace, report["accepted_commit"], report["merged_commit"])
+
+
 def list_tasks(store, issue=None):
     with store.transaction(write=False) as db:
         return brief.task_rows(db, issue)
@@ -249,6 +262,7 @@ def summarize_reviews(records):
 def syntax_sheet():
     """Markdown command sheet for the coordinator prompt, generated from COMMANDS and LEASE_COMMANDS."""
     options = {"reconcile": " [--summary]", "review-list": " [--summary]", "tasks": " [--issue ISSUE]",
+               "complete": " [--workspace DIR]", "review-confirm": " [--workspace DIR]",
                "turn-start": " [--minutes N]", "turn-renew": " [--minutes N]", "bundle": " [--destination DIR]"}
     lines = []
     for name, positionals in COMMANDS.items():
@@ -414,7 +428,8 @@ def review_commands(store, registry, args):
     if args.command == "review-merge":
         return review_merge(store, registry, args)
     if args.command == "review-confirm":
-        return engine.confirm(args.lease, args.key, read(args.file))
+        report = read(args.file)
+        return engine.confirm(args.lease, args.key, report, trees=completion_trees(args, report))
     raise ContractError("Unknown command: " + args.command)
 
 

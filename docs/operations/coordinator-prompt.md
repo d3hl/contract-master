@@ -79,7 +79,7 @@ through the outbox. Run `review-refresh --lease <lease>`, `review-gap --lease
 
 Read manager state only through the manager: `tasks` (add `--issue ISSUE`), `show
 TASK`, `outbox-list`, `review-list --summary` and `review-show KEY`. Never open
-`.state/manager.sqlite3` directly with any program; the guard refuses it during a
+`.state/manager.sqlite3` directly; the guard refuses it during a
 turn.
 
 ## Outbox and trust
@@ -98,8 +98,7 @@ or `uncertain`, keep the lease and say so in the turn output.
 
 End with a summary of at most 15 lines that a person can paste into a new session:
 what changed, what waits, what needs a person. Follow-up questions go to a new session
-or after `/clear`, not into this one: its context is already large, and every reply
-re-reads it. The follow-up warning hook (`contract_master/followup_hook.py`) reminds
+or after `/clear`: this context is large, and every reply re-reads it. The follow-up warning hook (`contract_master/followup_hook.py`) reminds
 the person on every prompt after a successful `turn-end`; it never blocks. Any change
 a person makes in this session after `turn-end` must leave this `main` checkout clean,
 or the next precheck skips.
@@ -128,7 +127,7 @@ Generated from `contract_master/__main__.py`; a test fails when they drift.
 - `plan TASK TOKEN FILE --lease LEASE`
 - `implementation TASK TOKEN FILE --lease LEASE`
 - `verify TASK TOKEN FILE --lease LEASE`
-- `complete TASK TOKEN FILE --lease LEASE`
+- `complete TASK TOKEN FILE --lease LEASE [--workspace DIR]`
 - `handoff TASK TOKEN FILE --lease LEASE`
 - `orca-receipt TASK TOKEN FILE --lease LEASE`
 - `prepare-dispatch TASK TOKEN RUNNER [--live] --lease LEASE`
@@ -155,5 +154,5 @@ Generated from `contract_master/__main__.py`; a test fails when they drift.
 - `review-inspect KEY WORKSPACE`
 - `review-verify KEY FILE --lease LEASE`
 - `review-merge KEY [--live] --lease LEASE`
-- `review-confirm KEY FILE --lease LEASE`
+- `review-confirm KEY FILE --lease LEASE [--workspace DIR]`
 <!-- command-sheet:end -->

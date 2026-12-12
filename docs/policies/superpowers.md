@@ -16,7 +16,7 @@ into the plan and the target repository's AGENTS.md instead.
 | implementing, rework | DeepSeek | (none loaded) | Test-first discipline is carried by the plan steps and the target AGENTS.md. |
 | rework | Claude | `superpowers:systematic-debugging` | Root cause of a failed check or verifier finding, turned into concrete file/behavior/test corrections recorded through the manager. |
 | verifying, awaiting_review | Antigravity, Codex App | (none) | Antigravity gives the independent verdict (`antigravity-verify`); the Codex App approves and merges (`codex-merge`). |
-| done | Claude | `superpowers:verification-before-completion` | Evidence for the completion contract: rerun required checks on the merged commit and confirm correspondence before Done is enqueued. |
+| done | Claude | `superpowers:verification-before-completion` | Evidence for the completion contract: rerun required checks on the merged commit (or reuse the verification checks when the merged tree equals the verified tree) and confirm correspondence before Done is enqueued. |
 
 Every Linear workflow write, including comments, plans, progress, Done and HANDOFF,
 goes through the manager outbox. Claude never makes those writes directly, even when
