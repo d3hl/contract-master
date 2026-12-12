@@ -10,7 +10,7 @@ from unittest import mock
 
 from contract_master import brief, github, github_app, governance
 from contract_master.__main__ import clean_checkout, review_merge, summarize_reviews
-from contract_master.contracts import ContractError, ProviderError
+from contract_master.contracts import ROOT, ContractError, ProviderError
 from contract_master.store import Store
 from contract_master.turns import TurnLease
 from support import A, B, C, FakeApp, FakeReader, WorkflowFixture
@@ -431,6 +431,67 @@ class IntakeTests(GovernanceFixture):
         self.assertEqual(record["changes"][0]["field"], "checks")
         self.assertTrue(any("Check argv change" in item for item in record["criteria"]))
         self.assertTrue(any("Documentation matches" in item for item in record["criteria"]))
+
+
+class ContractMasterAllowedPathsTests(GovernanceFixture):
+    """Contract-master's own governance paths come from the real registry entry."""
+
+    EXPECTED_ALLOWED_PATHS = [
+        "README.md",
+        "config/registry.json",
+        "docs/knowledge",
+        "docs/onboarding",
+        "docs/operations/HANDOFF.md",
+        "docs/operations/d3s-99-review.md",
+        "docs/plans",
+        "tests",
+    ]
+
+    def setUp(self):
+        super().setUp()
+        entry = json.loads((ROOT / "config/registry.json").read_text())[
+            "repositories"]["d3hl/contract-master"]["governance_review"]
+        self.allowed = list(entry["allowed_paths"])
+        self.registry["repositories"]["example/repo"]["governance_review"]["allowed_paths"] = (
+            self.allowed)
+        self.gov = governance.Governance(self.store, self.registry, self.clock)
+
+    def test_registry_allows_exactly_the_low_risk_paths(self):
+        self.assertEqual(sorted(self.allowed), self.EXPECTED_ALLOWED_PATHS)
+
+    def test_docs_plans_change_is_eligible(self):
+        record = self.intake(files=["docs/plans/x.md"])
+        self.assertEqual(record["phase"], "verifying")
+
+    def test_tests_change_is_eligible(self):
+        record = self.intake(files=["tests/test_x.py"])
+        self.assertEqual(record["phase"], "verifying")
+
+    def test_handoff_change_is_eligible(self):
+        record = self.intake(files=["docs/operations/HANDOFF.md"])
+        self.assertEqual(record["phase"], "verifying")
+
+    def test_high_risk_paths_stay_ineligible(self):
+        for name in ("docs/policies/workflow.md", "AGENTS.md",
+                     ".claude/skills/x/SKILL.md", "contract_master/x.py",
+                     # Review, coordinator and activation controls stay human-merged.
+                     "docs/operations/pilot.md", "docs/operations/verifier-prompt.md",
+                     "docs/operations/coordinator-prompt.md",
+                     "docs/operations/coordinator-phases.md", "docs/operations/orca.md",
+                     "docs/operations/verification.md",
+                     "docs/operations/runner-verification.md",
+                     "docs/operations/linear-status-audit.md",
+                     "docs/operations/worker-host.md", "docs/operations/history.md",
+                     "docs/operations/new.md",
+                     # Scripts run on hosts (bot precheck, provisioning).
+                     "scripts/bot_precheck.py", "scripts/setup.sh", "scripts/x.sh"):
+            with self.subTest(name=name):
+                self.setUp()
+                record = self.intake(files=[name])
+                self.assertEqual(record["phase"], "ineligible")
+                self.assertTrue(record["reason"].startswith(
+                    "Changed file is outside the governance allowed paths:"))
+                self.assertIn(name, record["reason"])
 
 
 class MergeBaseTests(GovernanceFixture):

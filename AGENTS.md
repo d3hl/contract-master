@@ -21,6 +21,8 @@ has the two documents CLAUDE.md imports and does not read them again:
 - [Pilot and activation gates](docs/operations/pilot.md): before any `--live` command
   or activation change.
 - [Current HANDOFF](docs/operations/HANDOFF.md): always.
+- [Glossary](GLOSSARY.md) and [ADRs](docs/adr/): before naming a domain concept in
+  an issue, plan or doc, or changing the area an ADR covers.
 - Target-repository lessons, `docs/knowledge/repo-lessons/<repo>.md`: when planning
   a task in that repository, if the file exists.
 
