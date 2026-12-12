@@ -242,8 +242,13 @@ checks, approves and merges, and does not depend on a Codex subscription.
    directory (the guard blocks edits under it, and the wrapper refuses it).
 2. Run the registered checks with the manager: `inspect-checkout TASK CHECKOUT COMMIT`
    or `review-inspect KEY CHECKOUT`. They run the exact registry argv at that commit
-   and return the diff and check results. Candidate code runs unsandboxed on the
-   coordinator host; the owner accepted that risk until D3S-154 is fixed.
+   and return the diff and check results. The diff is read first; then each check runs
+   in its own throwaway clone inside a rootless `bwrap` sandbox with no coordinator
+   credentials, manager state, agent sockets or LAN, and network only through an
+   allowlist proxy for package registries (D3S-154,
+   [verification sandbox](../knowledge/verification-sandbox.md)). Each check's
+   evidence starts with the isolation that was in force. `Check sandbox unavailable`
+   stops verification: escalate it and never run the checks another way.
 3. For a task, after `open-pr`, wait up to 20 minutes for CodeRabbit on the exact
    head. Stop waiting at the first of: a review whose `commit_id` equals the head
    (`gh api repos/<repo>/pulls/<n>/reviews`); a CodeRabbit "Review failed" or

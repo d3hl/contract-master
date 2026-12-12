@@ -11,7 +11,7 @@ from contract_master.evidence import inspect_checkout
 from contract_master.manager import Manager
 from contract_master.outbox import Outbox
 
-from support import FakeLinear, WorkflowFixture, A, B, C
+from support import DirectSandbox, FakeLinear, WorkflowFixture, A, B, C
 
 
 class WorkflowTests(WorkflowFixture):
@@ -315,10 +315,10 @@ class WorkflowTests(WorkflowFixture):
         (self.master / "src/parser.py").write_text("def parse(value):\n    return bool(value)\n")
         self.git("add", "."); self.git("commit", "-qm", "Implementation fixture")
         output = self.git("rev-parse", "HEAD").strip()
-        evidence = inspect_checkout(self.master, self.commit, output, ["src"], {"unit": {"argv": ["python3", "-B", "-c", "from src.parser import parse; assert not parse('')"]}})
+        evidence = inspect_checkout(self.master, self.commit, output, ["src"], {"unit": {"argv": ["python3", "-B", "-c", "from src.parser import parse; assert not parse('')"]}}, sandbox=DirectSandbox())
         self.assertIn("src/parser.py", evidence["changed_files"])
         self.assertTrue(evidence["checks"][0]["passed"])
-        with self.assertRaises(ContractError): inspect_checkout(self.master, self.commit, B, ["src"], {})
+        with self.assertRaises(ContractError): inspect_checkout(self.master, self.commit, B, ["src"], {}, sandbox=DirectSandbox())
 
     def test_independent_checkout_rejects_unrelated_base_and_times_out_checks(self):
         (self.master / "src").mkdir()
@@ -326,11 +326,12 @@ class WorkflowTests(WorkflowFixture):
         self.git("add", "."); self.git("commit", "-qm", "Implementation fixture")
         output = self.git("rev-parse", "HEAD").strip()
         hang = {"slow": {"argv": ["python3", "-c", "import time; time.sleep(30)"], "timeout_seconds": 1}}
-        evidence = inspect_checkout(self.master, self.commit, output, ["src"], hang)
-        self.assertEqual((evidence["checks"][0]["passed"], evidence["checks"][0]["evidence"]), (False, "timed out after 1 seconds"))
+        evidence = inspect_checkout(self.master, self.commit, output, ["src"], hang, sandbox=DirectSandbox())
+        self.assertFalse(evidence["checks"][0]["passed"])
+        self.assertTrue(evidence["checks"][0]["evidence"].endswith("\ntimed out after 1 seconds"))
         self.git("checkout", "-q", self.commit)
         with self.assertRaises(ContractError) as caught:
-            inspect_checkout(self.master, output, self.commit, ["src"], {})
+            inspect_checkout(self.master, output, self.commit, ["src"], {}, sandbox=DirectSandbox())
         self.assertIn("does not descend", str(caught.exception))
 
     def test_dependency_reopening_fences_dispatch_without_new_identity(self):

@@ -6,7 +6,7 @@ policies); read `docs/operations/orca.md` by section (`grep -n '^#'`, then the
 sections the next step needs) before any lease, outbox, dispatch, verification,
 `settle-external` or governance step; read `docs/operations/pilot.md` before any
 `--live` command; `docs/onboarding/repositories.md` only for onboarding or a registry
-lookup. Use the installed Orca CLI and version-matched orchestration/Linear guides.
+lookup. Use the installed Orca CLI and its version-matched guides.
 Before the first `worker-start` or `antigravity-verify` of a turn, run
 `skills get orchestration` with the installed Orca CLI (`$ORCA_CLI_COMMAND` when set,
 `orca-dev` when `ORCA_DEV_REPO_ROOT` is set, otherwise `orca-ide`), never the plugin
@@ -53,8 +53,8 @@ If the lease is lost, stop manager/provider writes, call neither `handoff` nor
 `turn-end`, and save any returned not-sent receipt (Recovery) before stopping.
 Pass `--lease <lease>` to every task/outbox mutation (`reconcile`, `claim`, reports,
 `prepare-dispatch`, `open-pr`, `codex-merge`, `handoff`, `flush`, `flush-one`,
-`export-handoffs`). A task token alone is not enough and cannot recover a lost
-lease. Read-only commands take no lease.
+`export-handoffs`). A task token alone neither suffices nor recovers a lost lease.
+Read-only commands take no lease.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
@@ -79,8 +79,8 @@ through the outbox. Then run `review-refresh --lease <lease>` and
 
 Read manager state only through the manager: `tasks` (add `--issue ISSUE`), `show
 TASK`, `outbox-list`, `review-list --summary` and `review-show KEY`. Never open
-`.state/manager.sqlite3` directly, with `sqlite3` or any other program; the guard
-refuses it during a turn.
+`.state/manager.sqlite3` directly with any program; the guard refuses it during a
+turn.
 
 ## Outbox and trust
 
@@ -119,6 +119,7 @@ Generated from `contract_master/__main__.py`; a test fails when they drift.
 - `export-handoffs --lease LEASE`
 - `intake FILE --lease LEASE`
 - `inspect-checkout TASK WORKSPACE COMMIT`
+- `run-checks TARGET WORKSPACE COMMIT`
 - `show TASK`
 - `tasks [--issue ISSUE]`
 - `outbox-list`
