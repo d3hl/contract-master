@@ -72,7 +72,10 @@ class Orca:
         time. It differs from this machine's id, and a local path means nothing there.
 
         A runner with an `instabox_box` runs on an instabox worker box that pauses when
-        idle and drops its pairing; `wake_argv` resumes it and must run before `argv`.
+        idle and drops its pairing; `wake_argv` resumes it and must run before `argv`,
+        then `connect_argv` starts the tunnel that carries the pairing. The tunnel runs
+        only on demand: starting it requests an SSH certificate, which wakes a paused box,
+        so `release_argv` stops it once no dispatch is active on the box.
         """
         validate("runner", runner)
         if not runner["enabled"] or runner["mode"] != "live":
@@ -89,7 +92,10 @@ class Orca:
                            "constraints": "Use only the pinned plan/context. One task writer. No Linear writes.",
                            "ownership": workspace, "task": task}, indent=2)
         box = runner.get("instabox_box")
+        tunnel = ["systemctl", "--user", "{}", "instabox-worker-tunnel"]
         return {"spec": spec, "wake_argv": ["instabox", "wake", box] if box else None,
+                "connect_argv": [part.format("restart") for part in tunnel] if box else None,
+                "release_argv": [part.format("stop") for part in tunnel] if box else None,
                 "argv": [self.executable, "orchestration", "worker-start", "--task", orca_task_id,
                 "--run", run_id, *placement, "--agent", runner["agent"],
                 "--retry-request", request_id, "--json"]}

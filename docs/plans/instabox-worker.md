@@ -37,13 +37,17 @@ rollback. The pilot moves `subscription-tracker` only.
    needed). The probe uses `alma-worker`'s bar.
 6. **Idle pause and wake.** The box pauses after 15 minutes idle
    (`--auto-suspend 15m`). Before any step that needs the box (dispatch, worker
-   reads, result fetch, context copy) the coordinator runs `instabox wake <box>` and
-   waits for the pairing to answer. On resume, `orca serve` restarts from its unit and
-   rh3's tunnel unit reconnects.
+   reads, result fetch, context copy) the coordinator runs `instabox wake <box>`, starts
+   rh3's tunnel unit and waits for the pairing to answer. On resume, `orca serve`
+   restarts from its unit. Once the result is fetched and no dispatch is active, the
+   coordinator stops the tunnel so the box can pause again.
 7. **Pairing path.** rh3 reaches `orca serve` through a user unit
    `instabox-worker-tunnel` that forwards a local port over the box's SSH
-   (`ssh.instabox.sh:2222`, box certificate issued with the scoped key), restarting on
-   failure. No port is published.
+   (`ssh.instabox.sh:2222`, box certificate issued with the scoped key). It runs only on
+   demand, never enabled and never restarted by systemd (`Restart=no`): requesting the
+   certificate wakes a paused box, so a self-restarting tunnel would keep the box awake
+   (Codex review of PR #157, checked against instabox's auto-pause docs). No port is
+   published.
 8. **Results and context.** As on `alma-worker`: pinned context is copied in
    read-only for `worker` and checked by digest; the output commit is fetched by its
    full SHA over SSH; `open-pr` (d3hl-orca) pushes as today. The box never pushes.
@@ -85,8 +89,10 @@ rollback. The pilot moves `subscription-tracker` only.
    "verify and enable" blocker.
 2. **Wake before use.** Test in `tests/test_adapters.py` first: for a runner whose
    config names `instabox_box`, `worker_command` also returns `wake_argv`
-   (`["instabox", "wake", <box>]`) to run before the start; runners without it return
-   none. Then add the optional `instabox_box` field to
+   (`["instabox", "wake", <box>]`) to run before the start, `connect_argv`
+   (`systemctl --user restart instabox-worker-tunnel`) to run after it, and
+   `release_argv` (`systemctl --user stop instabox-worker-tunnel`) once no dispatch is
+   active; runners without it return none. Then add the optional `instabox_box` field to
    `contracts/v1/runner.schema.json` (`tests/test_schemas.py`, `docs/contracts/v1.md`)
    and to `adapters.worker_command`. The adapter still never launches a process.
 3. **Box scripts.** Done: `create.sh`, `tunnel.sh` and the
@@ -115,7 +121,7 @@ rollback. The pilot moves `subscription-tracker` only.
    `docs/onboarding/repositories.md` (choosing a runner per repository).
    `tests/test_docs.py` link checks.
 5. **Build and pair (owner present).** Create the worker org and scoped key, build
-   the snapshot, create the box, install the tunnel unit, pair it with `orca
+   the snapshot, create the box, install the tunnel unit (not enabled), pair it with `orca
    environment add --name instabox-worker`, and register `subscription-tracker` on it
    (`orca repo add --environment instabox-worker …`, `orca project setup-update …`).
 6. **Probe (supervised).** One probe task on `subscription-tracker` with the runner
@@ -126,7 +132,8 @@ rollback. The pilot moves `subscription-tracker` only.
    blocked, public HTTPS open; pinned context matches its digest and is read-only;
    output commit fetched by full SHA; the box resumes from an idle pause through `wake`
    with the pairing restored; a worker run longer than 15 minutes is not paused
-   mid-run.
+   mid-run; with the tunnel stopped after the result fetch, the box is still paused
+   20 minutes later and nothing but the coordinator's wake resumes it.
 7. **Activate.** Separate PR after the probe: `enabled: true`, probe evidence in the
    runner config, `subscription-tracker` `runner_config` →
    `config/instabox-runner.json` and `implementation_runner` → `deepseek-instabox`

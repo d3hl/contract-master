@@ -202,10 +202,15 @@ one long-lived instabox sandbox, the **worker box** `orca-cmw-worker`. It is com
   works and a probe passes, the runner stays disabled.
 - **Wake.** An idle box pauses after 15 minutes and drops its pairing. Before the
   context copy, `worker-start`, worker reads and the result fetch the coordinator runs
-  `instabox wake orca-cmw-worker` and waits until `project setups --environment
-  instabox-worker` answers. Nothing else wakes it.
+  `instabox wake orca-cmw-worker`, then `systemctl --user restart
+  instabox-worker-tunnel`, and waits until `project setups --environment
+  instabox-worker` answers. Once the result is fetched and no dispatch is active on the
+  box, it runs `systemctl --user stop instabox-worker-tunnel`. Only the coordinator
+  wakes the box: the tunnel also wakes it, since `instabox ssh-cert` resumes a paused
+  box, which is why the tunnel runs only on demand.
 - **Pairing.** The rh3 user unit `instabox-worker-tunnel`
-  (`scripts/instabox-worker/instabox-worker-tunnel.service`, lingering) runs
+  (`scripts/instabox-worker/instabox-worker-tunnel.service`, lingering user manager,
+  installed but never enabled, `Restart=no`) runs
   `tunnel.sh`, which refreshes the box's 24-hour SSH certificate and forwards
   `127.0.0.1:6794` to the box's `127.0.0.1:6792` over `ssh.instabox.sh:2222`. The
   pairing code's endpoint is rewritten to `ws://127.0.0.1:6794` before `orca
@@ -228,8 +233,8 @@ one long-lived instabox sandbox, the **worker box** `orca-cmw-worker`. It is com
   `runner_config` to `config/deepseek-runner.json` and its `implementation_runner` to
   `deepseek-portable`. Fetch all outstanding output commits, then run
   `orca environment rm --environment instabox-worker` and
-  `systemctl --user disable --now instabox-worker-tunnel`. Delete the box and revoke
-  the key.
+  `systemctl --user stop instabox-worker-tunnel`, and delete the unit file. Delete the
+  box and revoke the key.
 
 ## Previous host: rh1-d3 (rollback)
 

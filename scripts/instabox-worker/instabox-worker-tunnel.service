@@ -1,15 +1,17 @@
-# rh3 user unit: ~/.config/systemd/user/instabox-worker-tunnel.service (lingering).
+# rh3 user unit: ~/.config/systemd/user/instabox-worker-tunnel.service (lingering user
+# manager). Started and stopped only by the coordinator, never enabled and never
+# restarted by systemd: starting the tunnel requests an SSH certificate, which wakes a
+# paused box, so an automatic restart would keep the box from ever staying paused.
+# The coordinator runs `instabox wake <box>`, then `systemctl --user restart
+# instabox-worker-tunnel`, and `systemctl --user stop instabox-worker-tunnel` once no
+# dispatch is active on the box (worker_command's wake_argv, connect_argv, release_argv).
 # The environment file holds INSTABOX_API_KEY (the worker org's scoped key, from
 # 1Password), mode 0600. See docs/operations/worker-host.md, "instabox worker box".
 [Unit]
-Description=Tunnel to the instabox worker box's Orca server
+Description=On-demand tunnel to the instabox worker box's Orca server
 After=network-online.target
 
 [Service]
 EnvironmentFile=%h/.config/instabox-worker/env
 ExecStart=%h/contract-master/scripts/instabox-worker/tunnel.sh
-Restart=always
-RestartSec=30
-
-[Install]
-WantedBy=default.target
+Restart=no

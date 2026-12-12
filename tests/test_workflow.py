@@ -263,10 +263,15 @@ class WorkflowTests(WorkflowFixture):
         orca = Orca("fixture-orca")
         plain = orca.worker_command(envelope, "orca-task", "run", remote, "request", "/work/task-abc",
                                     server_repo_id="srv-repo")
-        self.assertIsNone(plain["wake_argv"])
+        for key in ("wake_argv", "connect_argv", "release_argv"):
+            self.assertIsNone(plain[key])
         boxed = orca.worker_command(envelope, "orca-task", "run", dict(remote, instabox_box="orca-cmw-worker"),
                                     "request", "/work/task-abc", server_repo_id="srv-repo")
         self.assertEqual(boxed["wake_argv"], ["instabox", "wake", "orca-cmw-worker"])
+        # The tunnel runs only on demand: started after the wake, stopped once no dispatch is active,
+        # so an idle box can pause (starting the tunnel requests a certificate, which wakes the box).
+        self.assertEqual(boxed["connect_argv"], ["systemctl", "--user", "restart", "instabox-worker-tunnel"])
+        self.assertEqual(boxed["release_argv"], ["systemctl", "--user", "stop", "instabox-worker-tunnel"])
         self.assertEqual(boxed["argv"], plain["argv"])
 
     def test_failed_checks_cannot_pass_acceptance(self):

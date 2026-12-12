@@ -74,8 +74,11 @@ doc's context-transfer procedure.
 For example, `config/deepseek-runner.json` configures `deepseek-portable` to use
 `--on alma-worker`.
 A runner whose config names an `instabox_box` uses `--on instabox-worker`. The box
-pauses when idle: run `instabox wake <box>` before the context copy, `worker-start`,
-worker reads and the result fetch, and wait until the pairing answers.
+pauses when idle: before the context copy, `worker-start`, worker reads and the result
+fetch, run `instabox wake <box>` and then `systemctl --user restart
+instabox-worker-tunnel` (`wake_argv`, `connect_argv`), and wait until the pairing
+answers. Once the result is fetched and no dispatch is active on the box, stop the tunnel
+(`release_argv`): it runs only on demand, because starting it wakes a paused box.
 
 Then collect an output commit only by its full SHA as `courier`, never by branch name,
 as in the worker host doc. The Run, Task, check, ack and release stay on this Orca,

@@ -110,5 +110,21 @@ class InstaboxWorkerCreateTests(unittest.TestCase):
                 self.assertIsNone(argv, "instabox must not be called")
 
 
+class InstaboxWorkerTunnelUnitTests(unittest.TestCase):
+    # Starting the tunnel requests an SSH certificate, which wakes a paused box. The unit must
+    # therefore never start or restart on its own: only the coordinator starts it, after a wake.
+    def unit(self):
+        return (WORKER_DIR / "instabox-worker-tunnel.service").read_text(encoding="utf-8")
+
+    def test_tunnel_unit_never_restarts_itself(self):
+        lines = [line.strip() for line in self.unit().splitlines()]
+        restart = [line for line in lines if line.startswith("Restart=")]
+        self.assertEqual(restart, ["Restart=no"])
+
+    def test_tunnel_unit_cannot_be_enabled(self):
+        self.assertNotIn("[Install]", self.unit())
+        self.assertNotIn("WantedBy", self.unit())
+
+
 if __name__ == "__main__":
     unittest.main()

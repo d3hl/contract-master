@@ -335,11 +335,17 @@ after every upgrade (`skills get orchestration --reference references/placement-
 `--worktree current` is not valid with `--on`.
 
 Use the runner's configured `environment` below. If its config names an
-`instabox_box`, run `instabox wake <box>` with the box name from that config before
-step 1. An idle box pauses and drops its pairing. Wait until
+`instabox_box`, connect to the box before step 1: run `instabox wake <box>` with the box
+name from that config, then start the tunnel with
+`systemctl --user restart instabox-worker-tunnel` (`worker_command`'s `wake_argv` and
+`connect_argv`). An idle box pauses and drops its pairing. Wait until
 `project setups --environment <environment> --json` answers before reading the project
 row. For the Instabox runner, use `instabox-worker` as the environment.
-Wake it the same way before every later read, check or result fetch on that server.
+Connect the same way before every later read, check or result fetch on that server.
+The tunnel runs only on demand, because starting it requests an SSH certificate, which
+wakes a paused box: keep it up while a dispatch is active on the box (the worker reports
+back over the pairing), and stop it with `systemctl --user stop instabox-worker-tunnel`
+(`release_argv`) once the result is fetched and no dispatch is active, so the box can pause.
 
 1. Read the server's own project row: `project setups --environment <environment> --json`.
    Take `repoId` from the row whose path is the target's clone under
@@ -348,9 +354,10 @@ Wake it the same way before every later read, check or result fetch on that serv
 2. Create the Run and Task on this Orca: `orchestration run-create --objective ...`,
    then `task-create --run <run> --spec ... --retry-request ...`. No `--environment`,
    no `--from`, no server mailbox terminal.
-   For an Instabox runner, wake the box again now (`instabox wake <box>`) and wait
-   until `project setups --environment <environment> --json` answers: if step 2 took
-   longer than the idle timeout, the box has paused and `worker-start` would fail.
+   For an Instabox runner, connect again now (`instabox wake <box>`, then restart the
+   tunnel) and wait until `project setups --environment <environment> --json` answers:
+   if step 2 took longer than the idle timeout, the box has paused and `worker-start`
+   would fail.
 3. `worker_command(..., server_repo_id=<repoId>)` returns `worker-start --task ... --run ...
    --on <environment> --worktree new-top-level --repo id:<repoId> --name <task> --setup skip
    --agent opencode2 --retry-request ... --json`. Then read the worker with
@@ -361,7 +368,8 @@ Wake it the same way before every later read, check or result fetch on that serv
    2026-12-06 probes on alma-worker started on their own (`input_accepted`).
 4. `orchestration check --run <run> --wait`, then `worker-release --dispatch <id>`. All
    local; none take `--environment`. `check` marks the message handled, so
-   there is no separate ack.
+   there is no separate ack. For an Instabox runner, stop the tunnel once the output
+   commit is fetched and no other dispatch is active on the box.
 
 Proven on 2026-12-06 by the alma-worker probe (Run `run_a714d9b78dfa`, Task
 `task_490fce2f499c`, Dispatch `ctx_05bbeaea27f2`;
