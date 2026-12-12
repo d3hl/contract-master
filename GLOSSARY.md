@@ -67,6 +67,11 @@ corrections. Each escalated issue can have at most one follow-up with its own ba
 and approval, preserving the original attempt count.
 _Avoid_: retry, re-run, new revision
 
+**Carry-over criterion**:
+In the D3S-204 plan, the acceptance criterion the manager adds to every follow-up
+issue: the escalated issue's criteria that passed at attempt 2 still hold.
+_Avoid_: regression criterion, original criteria
+
 ## People in the loop
 
 **Owner touch**:

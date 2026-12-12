@@ -92,7 +92,7 @@ Read-only from the coordinator's manager database
 | D4 | The manager forces an advisory finding to blocking when its text names a security class (fixed word list) | Prompt-only severity |
 | D5 | Warn at more than 6 acceptance criteria; count only | Keyword detection of "security-heavy" scope; refusing |
 | D6 | On escalation, the manager drafts one follow-up issue from the escalated output commit | Leaving escalations to the owner; edits to the escalated issue |
-| D7 | When the follow-up is based on the escalated output commit, its verified head descends from it and it passes the completion gate, the escalated issue is marked Done; its task stays `escalated` | Canceling the escalated issue |
+| D7 | When the follow-up is based on the escalated output commit, its verified head descends from it, its verification passed the manager-added carry-over criterion and it passes the completion gate, the escalated issue is marked Done; its task stays `escalated` | Canceling the escalated issue; a manual diff review or a re-verification at Done |
 
 D6 and D7 are recorded in
 [ADR 0001](../adr/0001-follow-up-issue-on-escalation.md).
@@ -180,6 +180,11 @@ tests first, and is merged by a person (each touches files outside
   under the turn lease. Draft schema `contracts/v1/followup-draft.schema.json`:
   title, readable description, goal, acceptance criteria, root-cause note. The
   manager builds the machine block.
+- Carry-over criterion: the manager appends one acceptance criterion to every
+  follow-up, "the escalated issue's criteria that passed at attempt 2 still hold",
+  listing the criteria with `passed: true` in the attempt-2 verification result. The
+  draft cannot remove or reword it. It counts as one criterion toward the D3S-203
+  warning.
 - The manager refuses unless:
   - the task's phase is `escalated` (by construction, a verifier rework at attempt 2);
   - the task has a recorded `pull_request` (its output commit is on GitHub);
@@ -198,12 +203,13 @@ tests first, and is merged by a person (each touches files outside
   on the escalated issue gives root cause, open corrections and the link.
 - In the follow-up's done phase the manager checks, in Git and from its own records:
   (1) the follow-up task's base is the escalated `output_commit`; (2) the follow-up's
-  verified head descends from it (`git merge-base --is-ancestor`); (3) the normal
-  completion gate passed, which already proves the squash commit corresponds to the
-  verified head (`complete --workspace`). The merged commit is not checked for
-  ancestry: `codex-merge` squash-merges, so the escalated commit is never an ancestor
-  of `main`.
-- Only when all three hold does the manager enqueue a completion comment and Done for
+  verified head descends from it (`git merge-base --is-ancestor`); (3) the follow-up's
+  passing verification includes the carry-over criterion; (4) the normal completion
+  gate passed: required checks pass on the merged commit, or are reused when the
+  merged tree equals the verified tree (`merged_checks` in `evidence.py`). The merged
+  commit is not checked for ancestry, and equal trees are not required:
+  `codex-merge` squash-merges, and `main` may have moved.
+- Only when all four hold does the manager enqueue a completion comment and Done for
   the escalated issue and close the escalated task's PR with a link to the merged
   follow-up. The escalated task record stays `escalated`. If any check fails, the
   escalated issue and its PR are left as they are.
@@ -214,11 +220,13 @@ tests first, and is merged by a person (each touches files outside
 - Acceptance: each refusal above; a valid draft enqueues one `draft_issue` and one
   comment with base = escalated `output_commit` and `needs-approval`; second draft and
   follow-up-of-follow-up refused; adapter retry after an interrupted ack does not
-  create twice; when all three done-phase checks hold (with a squash merge), the
+  create twice; the built block always holds the carry-over criterion listing exactly
+  the attempt-2 passed criteria, and a draft that omits or edits it still gets the
+  manager's version; when all four done-phase checks hold (with a squash merge), the
   completion comment and Done are enqueued for the escalated issue, its PR is closed
-  and its task stays `escalated`; when the base differs or the verified head does not
-  descend from the escalated `output_commit`, the escalated issue and its PR are left
-  as they are.
+  and its task stays `escalated`; when the base differs, the verified head does not
+  descend from the escalated `output_commit`, or the carry-over criterion is missing
+  from the passing verification, the escalated issue and its PR are left as they are.
 
 ## 8. Handoff
 
