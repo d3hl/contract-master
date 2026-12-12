@@ -6,7 +6,8 @@
     "mcp-apps@synced": false,
     "cowork-plugin-management@synced": false,
     "image-generation@synced": false,
-    "1password@synced": false
+    "1password@synced": false,
+    "mattpocock-skills@claude-plugins-official": true
   },
   "deniedMcpServers": [
     {
