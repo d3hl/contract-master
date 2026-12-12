@@ -1,0 +1,18 @@
+{
+  "version": "1.0",
+  "id": "deepseek-instabox",
+  "role": "deepseek",
+  "mode": "live",
+  "capabilities": [
+    "read_files",
+    "edit_files",
+    "execute_commands",
+    "git",
+    "structured_results"
+  ],
+  "evidence": "Not probed. Second DeepSeek runner on the instabox worker box orca-cmw-worker (docs/plans/instabox-worker.md, docs/adr/0001-instabox-worker-box.md); stays disabled and unreferenced by the registry until a supervised probe is recorded in docs/operations/runner-verification.md.",
+  "agent": "opencode2",
+  "environment": "instabox-worker",
+  "instabox_box": "orca-cmw-worker",
+  "enabled": false
+}

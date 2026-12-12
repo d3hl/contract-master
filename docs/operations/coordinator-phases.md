@@ -63,13 +63,23 @@ Orca receipt, no output commit), `prepare-dispatch --live` replaces the simulate
 dispatch with the same attempt and a new request ID.
 
 Dispatch verified DeepSeek runners through Orca only. The runner's `environment`
-(`alma-worker`, user `worker` on the AlmaLinux worker VM) names the paired worker
-server: start its worker with `--on alma-worker` (Orca refuses `--environment` on
-`worker-start`), a new top-level worktree and `--repo id:<repoId>` read from that
-server's `project setups` row, as in the Orca coordination doc. Copy pinned context in
-as `courier` to `/srv/orca-context`, set the digest directory and bundle to group
-`worker` with modes `0750` and `0440`, and verify worker read access without write
-access before dispatch, following the worker host doc's context-transfer procedure.
+names the paired worker server: start its worker with `--on <environment>` (Orca
+refuses `--environment` on `worker-start`), a new top-level worktree and
+`--repo id:<repoId>` read from that server's `project setups` row, as in the Orca
+coordination doc. Copy pinned context in as `courier` to `/srv/orca-context`, set the
+digest directory and bundle to group `worker` with modes `0750` and `0440`, and verify
+worker read access without write access before dispatch, following the worker host
+doc's context-transfer procedure.
+
+For example, `config/deepseek-runner.json` configures `deepseek-portable` to use
+`--on alma-worker`.
+A runner whose config names an `instabox_box` uses `--on instabox-worker`. The box
+pauses when idle: before the context copy, `worker-start`, worker reads and the result
+fetch, run `instabox wake <box>` and then `systemctl --user restart
+instabox-worker-tunnel` (`wake_argv`, `connect_argv`), and wait until the pairing
+answers. Once the result is fetched and no dispatch is active on the box, stop the tunnel
+(`release_argv`): it runs only on demand, because starting it wakes a paused box.
+
 Then collect an output commit only by its full SHA as `courier`, never by branch name,
 as in the worker host doc. The Run, Task, check, ack and release stay on this Orca,
 with no `--environment` and no server mailbox terminal. If a start is refused, report

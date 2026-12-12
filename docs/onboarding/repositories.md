@@ -37,6 +37,14 @@ other registry change — top-level keys, adding or removing a repository,
 `governance_review` itself, `linear_projects`, `url` and `base_ref` — stays
 human-merged.
 
+## Choosing a runner
+
+Each repository names its DeepSeek runner with `runner_config` and the runner's `id` as
+`implementation_runner`; both must change together. `config/deepseek-runner.json`
+(`alma-worker`) is the default. `config/instabox-runner.json` (the instabox worker box)
+is not enabled yet; its pilot repository is `subscription-tracker`
+([plan](../plans/instabox-worker.md)).
+
 ## Repository labels
 
 A registry entry may set `linear_label` (a Linear label starting with `repo:`) to

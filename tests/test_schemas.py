@@ -48,6 +48,11 @@ class SchemaTests(WorkflowFixture):
                 cases["prefixed " + key] = dict(copy.deepcopy(payload), **{key: "zz" + payload[key]})
         return cases
 
+    def test_runner_may_name_its_instabox_box(self):
+        validate("runner", dict(self.runner, instabox_box="orca-cmw-worker"))
+        with self.assertRaises(ContractError):
+            validate("runner", dict(self.runner, instabox_box=""))
+
     def test_all_contract_schemas_load(self):
         for name in NAMES:
             with self.subTest(name=name):
