@@ -105,6 +105,26 @@ class TurnBriefTests(unittest.TestCase):
         except OSError:
             return False
 
+    def test_brief_includes_the_recorded_coverage_gap(self):
+        with self.store.transaction() as db:
+            db.execute("INSERT INTO scan_state(repo,data) VALUES(?,?)",
+                       ("a/b", json.dumps({"repo": "a/b", "current": False, "ahead_by": 3})))
+        brief = self.brief(FakeOrca())
+        self.assertEqual(brief["scan"], [{"repo": "a/b", "current": False, "ahead_by": 3}])
+        self.assertTrue(brief["complete"])
+
+    def test_a_coverage_gap_error_marks_the_brief_incomplete(self):
+        with self.store.transaction() as db:
+            db.execute("INSERT INTO scan_state(repo,data) VALUES(?,?)",
+                       ("a/b", json.dumps({"repo": "a/b", "current": False, "error": "boom"})))
+        brief = self.brief(FakeOrca())
+        self.assertFalse(brief["complete"])
+        self.assertEqual(brief["scan"][0]["error"], "boom")
+
+    def test_review_gap_is_a_leased_command(self):
+        self.assertIn("review-gap", cli.COMMANDS)
+        self.assertIn("review-gap", cli.LEASE_COMMANDS)
+
     def test_brief_is_read_only_and_takes_no_lease(self):
         self.assertIn("turn-brief", cli.COMMANDS)
         self.assertNotIn("turn-brief", cli.LEASE_COMMANDS)

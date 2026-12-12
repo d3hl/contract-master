@@ -601,6 +601,18 @@ class GitHubReader:
             raise ProviderError("Incomplete compare result")
         return sha
 
+    def compare_commits(self, repo, base_sha, head_sha):
+        value = self.api("repos/" + repo + "/compare/" + base_sha + "..." + head_sha)
+        if not isinstance(value, dict) or not isinstance(value.get("commits"), list):
+            raise ProviderError("Incomplete compare result")
+        return value
+
+    def commit_pulls(self, repo, sha):
+        value = self.api("repos/" + repo + "/commits/" + sha + "/pulls")
+        if not isinstance(value, list):
+            raise ProviderError("Commit pull list is not a list")
+        return value
+
 
 def _registry_at(reader, name, ref):
     try:
@@ -666,3 +678,112 @@ def scan(engine, reader, registry, lease, root_ok):
             except (ProviderError, ContractError, KeyError, TypeError, AttributeError, IndexError) as exc:
                 results.append({"number": record["number"], "retry": True, "error": str(exc)})
     return {"records": results}
+
+
+def _merged_commits(store):
+    """Merged commits already recorded by the governance path and by Codex task merges."""
+    with store.transaction(write=False) as db:
+        reviews = [json.loads(row[0]) for row in db.execute("SELECT data FROM pr_reviews")]
+        tasks = [json.loads(row[0]) for row in db.execute("SELECT data FROM tasks")]
+    governance_merges, task_merges = {}, {}
+    for record in reviews:
+        receipt = record.get("merge_receipt")
+        commit = receipt.get("merged_commit") if isinstance(receipt, dict) else None
+        if isinstance(commit, str) and commit:
+            governance_merges[commit] = record
+    for record in tasks:
+        receipt = record.get("merge_receipt")
+        commit = receipt.get("merged_commit") if isinstance(receipt, dict) else None
+        if isinstance(commit, str) and commit:
+            task_merges[commit] = record
+    numbers = {record.get("number") for record in reviews
+               if isinstance(record.get("number"), int)}
+    return governance_merges, task_merges, numbers
+
+
+def _gap_status(engine, reader, repo_id, name, head, tip):
+    compare = reader.compare_commits(name, head, tip)
+    commits = compare.get("commits") or []
+    by_sha = {commit.get("sha"): commit for commit in commits if isinstance(commit, dict)}
+    chain, sha, seen = [], tip, set()
+    while sha and sha != head and sha not in seen:
+        seen.add(sha)
+        commit = by_sha.get(sha)
+        if not commit:
+            break
+        chain.append(commit)
+        parents = commit.get("parents")
+        parent = parents[0] if isinstance(parents, list) and parents else None
+        sha = parent.get("sha") if isinstance(parent, dict) else None
+    complete = sha == head
+    governance_merges, task_merges, numbers = _merged_commits(engine.store)
+    human, direct = [], []
+    for commit in chain:
+        commit_sha = commit.get("sha")
+        if commit_sha in governance_merges or commit_sha in task_merges:
+            continue
+        pulls = reader.commit_pulls(name, commit_sha)
+        merged = [pull for pull in pulls
+                  if isinstance(pull, dict) and (pull.get("merged_at") or pull.get("merged"))]
+        if merged:
+            pull = merged[0]
+            human.append({"sha": commit_sha, "number": pull.get("number"),
+                          "url": pull.get("html_url"),
+                          "author": (pull.get("user") or {}).get("login"),
+                          "recorded": pull.get("number") in numbers})
+        else:
+            direct.append(commit_sha)
+    files = compare.get("files")
+    files_complete = isinstance(files, list) and len(files) < 300
+    return {
+        "repo": repo_id, "head": head, "tip": tip, "checked_at": engine.clock(),
+        "current": False, "ahead_by": compare.get("ahead_by"),
+        "commits": len(chain), "truncated": not complete or not files_complete,
+        "governance_merges": sum(1 for item in chain if item.get("sha") in governance_merges),
+        "task_merges": sum(1 for item in chain if item.get("sha") in task_merges),
+        "human_merges": human, "direct_pushes": direct,
+        "registry_changed": (None if not files_complete else
+                             any(isinstance(item, dict) and item.get("filename") == REGISTRY_PATH
+                                 for item in files)),
+    }
+
+
+def gaps(engine, reader, registry, lease, head):
+    """Record how far the checkout is behind each governance repo without touching records."""
+    statuses = []
+    enabled = [(repo_id, repo) for repo_id, repo in registry["repositories"].items()
+               if (repo.get("governance_review") or {}).get("enabled") is True]
+    with engine.store.transaction() as db:
+        engine._require(db, lease)
+        if enabled:
+            marks = ",".join("?" for _ in enabled)
+            db.execute("DELETE FROM scan_state WHERE repo NOT IN (" + marks + ")",
+                       [repo_id for repo_id, _ in enabled])
+        else:
+            db.execute("DELETE FROM scan_state")
+    for repo_id, repo in enabled:
+        with engine.store.transaction() as db:
+            engine._require(db, lease)
+            db.execute("INSERT OR REPLACE INTO scan_state(repo, data) VALUES(?,?)",
+                       (repo_id, json.dumps({"repo": repo_id, "head": head,
+                                             "checked_at": engine.clock(),
+                                             "current": False,
+                                             "error": "scan did not complete"})))
+        try:
+            policy(registry, repo_id)
+            name = github_app.repo_name(repo["url"])
+            tip = reader.base_tip(name, github_app.base_branch(repo))
+            if tip == head:
+                status = {"repo": repo_id, "head": head, "tip": tip,
+                          "checked_at": engine.clock(), "current": True}
+            else:
+                status = _gap_status(engine, reader, repo_id, name, head, tip)
+        except Exception as exc:
+            status = {"repo": repo_id, "head": head, "checked_at": engine.clock(),
+                      "current": False, "error": str(exc)}
+        statuses.append(status)
+        with engine.store.transaction() as db:
+            engine._require(db, lease)
+            db.execute("INSERT OR REPLACE INTO scan_state(repo, data) VALUES(?,?)",
+                       (repo_id, json.dumps(status)))
+    return {"gaps": statuses}

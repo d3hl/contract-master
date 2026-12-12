@@ -52,12 +52,21 @@ def review_rows(db):
             if record.get("phase") not in CLOSED_REVIEWS and not record.get("closed_at")]
 
 
+def scan_rows(db):
+    rows = db.execute("SELECT repo, data FROM scan_state ORDER BY repo").fetchall()
+    return [json.loads(row[1]) for row in rows]
+
+
 def turn_brief(store, registry, orca, spool=None):
     with store.transaction(write=False) as db:
         tasks = task_rows(db, active_only=True)
         reviews = review_rows(db)
+        scan = scan_rows(db)
         outbox = outbox_rows(db)
-    brief = {"complete": True, "tasks": tasks, "reviews": reviews, "outbox": outbox}
+    brief = {"complete": True, "tasks": tasks, "reviews": reviews, "scan": scan,
+             "outbox": outbox}
+    if any(item.get("error") for item in scan):
+        brief["complete"] = False
     spool = Path(spool) if spool else default_spool()
     try:
         brief["spool"] = sorted(str(path) for path in spool.glob("*.json")) if spool.exists() else []

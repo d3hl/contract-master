@@ -53,10 +53,17 @@ def summarize_checks(runs, statuses):
 class GitHub:
     @staticmethod
     def api(path):
-        run = subprocess.run(["gh", "api", path], capture_output=True, text=True, timeout=45, check=False)
+        try:
+            run = subprocess.run(["gh", "api", path], capture_output=True, text=True,
+                                 timeout=45, check=False)
+        except subprocess.TimeoutExpired:
+            raise ProviderError("GitHub read timed out; preserve review state") from None
         if run.returncode:
             raise ProviderError("GitHub read failed; preserve review state")
-        return json.loads(run.stdout)
+        try:
+            return json.loads(run.stdout)
+        except ValueError:
+            raise ProviderError("GitHub read returned invalid JSON; preserve review state") from None
 
     def checks(self, repository_url, commit):
         """Every check run and commit status on the exact commit, read-only."""
