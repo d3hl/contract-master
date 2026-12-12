@@ -134,18 +134,14 @@ rollback. The pilot moves `subscription-tracker` only.
 
 ## Rollback
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:0f7fd0e73e0596d153aad6ac3ba70f8a86c9c7b6b866dfdca09c6b11ddb5636e -->
-
 Follow the [worker host removal procedure](../operations/worker-host.md#instabox-worker-box-second-runner-not-enabled)
-to pause dispatch and wait for active dispatches to finish. Restore
+to pause dispatch, wait for active dispatches to finish and bring every task still
+queued with `deepseek-instabox` to an end (its stored policy cannot dispatch to
+`deepseek-portable`). Restore
 `subscription-tracker`'s `runner_config` to `config/deepseek-runner.json` and its
 `implementation_runner` to `deepseek-portable` to return dispatch to `alma-worker`.
 Set the instabox runner `enabled: false`. Fetch all outstanding output commits before
 removing the pairing and tunnel, deleting the box and revoking the instabox API key.
-
-<!-- /coderabbit-ai-generated:v1 -->
 
 ## Out of scope
 

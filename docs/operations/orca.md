@@ -325,10 +325,6 @@ context in to `/srv/orca-context` and collects output commits by full SHA, both 
 `courier` (exact commands in the worker host doc). The previous host `rh1-d3` stays
 paired as the rollback until RH1 is released.
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:4af80a71b0b82f4f625804ea62159300ee3f8c925d2bbe4482eb8bf02af1ffaf -->
-
 **Route (Orca 1.4.274 and later): place the worker with `--on <environment>`.** The Run,
 Task and mailbox stay on the coordinator's own Orca; only the worker lives on the server,
 and it is addressed by Dispatch id, never by a terminal handle. Installed 1.4.274 refuses
@@ -352,6 +348,9 @@ Wake it the same way before every later read, check or result fetch on that serv
 2. Create the Run and Task on this Orca: `orchestration run-create --objective ...`,
    then `task-create --run <run> --spec ... --retry-request ...`. No `--environment`,
    no `--from`, no server mailbox terminal.
+   For an Instabox runner, wake the box again now (`instabox wake <box>`) and wait
+   until `project setups --environment <environment> --json` answers: if step 2 took
+   longer than the idle timeout, the box has paused and `worker-start` would fail.
 3. `worker_command(..., server_repo_id=<repoId>)` returns `worker-start --task ... --run ...
    --on <environment> --worktree new-top-level --repo id:<repoId> --name <task> --setup skip
    --agent opencode2 --retry-request ... --json`. Then read the worker with
@@ -363,8 +362,6 @@ Wake it the same way before every later read, check or result fetch on that serv
 4. `orchestration check --run <run> --wait`, then `worker-release --dispatch <id>`. All
    local; none take `--environment`. `check` marks the message handled, so
    there is no separate ack.
-
-<!-- /coderabbit-ai-generated:v1 -->
 
 Proven on 2026-12-06 by the alma-worker probe (Run `run_a714d9b78dfa`, Task
 `task_490fce2f499c`, Dispatch `ctx_05bbeaea27f2`;

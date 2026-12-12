@@ -217,18 +217,19 @@ one long-lived instabox sandbox, the **worker box** `orca-cmw-worker`. It is com
   suspicion, a snapshot refresh) a person drains the box (no active Dispatch, every
   output commit fetched), deletes it, runs `create.sh`, re-pairs and re-registers the
   pilot repository, and probes again.
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:e6bcf1b4ccd474f8dda4ab66948a4d557cf2972089fbb7f38fdc78a7df5acd8e -->
-
 - **Remove.** Pause dispatch and wait until no active dispatches remain on the box.
-  Restore the pilot repository's `runner_config` to `config/deepseek-runner.json`
-  and its `implementation_runner` to `deepseek-portable`. Fetch all outstanding
-  output commits, then run `orca environment rm --environment instabox-worker`
-  and `systemctl --user disable --now instabox-worker-tunnel`. Delete the box and
-  revoke the key.
-
-<!-- /coderabbit-ai-generated:v1 -->
+  Then handle the queued tasks: a task stores the repository policy it was admitted
+  with, so every task admitted while the pilot repository named `deepseek-instabox`
+  keeps that runner, and after the registry is restored `prepare_dispatch` refuses
+  `deepseek-portable` for it. List them with `python3 -m contract_master tasks` and
+  bring each unfinished one to an end before removal: finish it on the box, or settle
+  it (`settle-external` once its issue is closed, `supersede` when a new machine-block
+  revision replaces it). Only when none is left, restore the pilot repository's
+  `runner_config` to `config/deepseek-runner.json` and its `implementation_runner` to
+  `deepseek-portable`. Fetch all outstanding output commits, then run
+  `orca environment rm --environment instabox-worker` and
+  `systemctl --user disable --now instabox-worker-tunnel`. Delete the box and revoke
+  the key.
 
 ## Previous host: rh1-d3 (rollback)
 

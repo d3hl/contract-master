@@ -62,10 +62,6 @@ attempt and moves the task to `implementing`. If that happened and no worker sta
 Orca receipt, no output commit), `prepare-dispatch --live` replaces the simulated
 dispatch with the same attempt and a new request ID.
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:704f3ec3e3fe35905c5b4e1d8f12d819410a21d5a28c5ce43aef5af4e9db38f6 -->
-
 Dispatch verified DeepSeek runners through Orca only. The runner's `environment`
 names the paired worker server: start its worker with `--on <environment>` (Orca
 refuses `--environment` on `worker-start`), a new top-level worktree and
@@ -81,7 +77,6 @@ A runner whose config names an `instabox_box` uses `--on instabox-worker`. The b
 pauses when idle: run `instabox wake <box>` before the context copy, `worker-start`,
 worker reads and the result fetch, and wait until the pairing answers.
 
-<!-- /coderabbit-ai-generated:v1 -->
 Then collect an output commit only by its full SHA as `courier`, never by branch name,
 as in the worker host doc. The Run, Task, check, ack and release stay on this Orca,
 with no `--environment` and no server mailbox terminal. If a start is refused, report
