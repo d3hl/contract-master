@@ -4,25 +4,28 @@ status: accepted
 
 # A follow-up issue, not a third attempt, after an escalation
 
-<!-- coderabbit-ai-generated:v1 -->
+Escalations almost always came from a verifier `rework` verdict at attempt 2 on work
+that was mostly right: checks passed and only 0–2 criteria failed. Today the manager
+then moves the task to `escalated` and the owner investigates by hand.
 
-<!-- coderabbit-ai-generated-section:v1:5cb24ff0b3270a740df6b373cf9d44773a382bdedbec40f3cfcb731881c8aa52 -->
+We decided that after an escalation the manager will draft **one** follow-up issue
+([D3S-204](../plans/reduce-human-interaction.md#pr-5--d3s-204-follow-up-issue-on-escalation)).
+It is a new Linear issue whose base is the escalated task's output commit, scoped to
+the open corrections, and held by `needs-approval` until the owner approves it. The
+escalated issue is marked Done, while its task record stays `escalated`, only when
+all of these hold:
 
-After a second verifier `rework` verdict, the manager moves the task to
-`escalated` and queues a verification comment. It does not draft a follow-up.
+1. the follow-up task's recorded base is the escalated `output_commit`;
+2. the follow-up's verified head descends from that commit
+   (`git merge-base --is-ancestor`);
+3. the follow-up passes the normal completion gate, which already proves the squash
+   commit corresponds to the verified head (`complete --workspace` compares trees).
 
-[D3S-204](../plans/reduce-human-interaction.md#pr-5--d3s-204-follow-up-issue-on-escalation)
-plans for the manager to draft **one** follow-up issue from the escalated task's
-output commit, scoped to its open corrections. The new Linear issue will carry
-`needs-approval` until the owner approves it. The plan checks that the verified
-follow-up head descends from the escalated output commit and that the squash
-merge delivers the escalated work with the approved corrections. Only after
-that verification succeeds will the manager queue a completion comment and mark
-the escalated issue Done; its task record will stay `escalated`. A separate issue,
-base and approval preserve the two-attempt limit and the attempt count for the
-original revision.
-
-<!-- /coderabbit-ai-generated:v1 -->
+The merged commit itself is not checked for ancestry: `codex-merge` squash-merges, so
+the escalated commit is never an ancestor of `main`. This keeps the two-attempt rule
+and the "never reset the counter for the same revision" rule. The follow-up is a
+different issue with a different base, a narrower scope and its own approval. It
+also turns an investigation into a one-click approval.
 
 ## Considered options
 
@@ -33,12 +36,12 @@ original revision.
   the record.
 - **Starting the follow-up from the default branch**. Rejected: it redoes all the
   criteria to fix one or two and brings back the task-size problem.
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:61b29fcfc4a48a25f36ffed230892850ee806dc633f8391c3343c103e3cb72ac -->
-
-- **Cancelling the escalated issue** once the follow-up merges. Rejected: when
-  verification confirms the merge delivered its goal, Done records that outcome.
+- **Reviewing the escalated diff against the squash commit by hand** before Done.
+  Rejected: it adds a judgement step to every follow-up; the three checks above prove
+  the same in Git.
+- **Cancelling the escalated issue** once the follow-up merges. Rejected: its goal was
+  delivered (the follow-up was built on its commit and merged), and Done says so.
+  Ancestry is checked at the verified head, not assumed.
 
 ## Planned consequences
 
@@ -48,5 +51,3 @@ original revision.
   it, no follow-up will be drafted.
 - An issue can be Done while its task record is `escalated`. This already happened
   once, for D3S-146.
-
-<!-- /coderabbit-ai-generated:v1 -->

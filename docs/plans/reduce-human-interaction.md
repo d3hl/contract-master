@@ -84,10 +84,6 @@ Read-only from the coordinator's manager database
 
 ## 6. Decisions
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:79611712cfa4487455cbb33c766c8842126df998a47f265bebab5f4df9deaf42 -->
-
 | # | Decision | Rejected |
 |---|---|---|
 | D1 | Widen governance `allowed_paths` to low-risk paths | Automating code/skill PRs now (after measurement) |
@@ -96,9 +92,7 @@ Read-only from the coordinator's manager database
 | D4 | The manager forces an advisory finding to blocking when its text names a security class (fixed word list) | Prompt-only severity |
 | D5 | Warn at more than 6 acceptance criteria; count only | Keyword detection of "security-heavy" scope; refusing |
 | D6 | On escalation, the manager drafts one follow-up issue from the escalated output commit | Leaving escalations to the owner; edits to the escalated issue |
-| D7 | When verification confirms the merged follow-up delivers the escalated work with its approved corrections, the escalated issue is marked Done; its task stays `escalated` | Canceling the escalated issue |
-
-<!-- /coderabbit-ai-generated:v1 -->
+| D7 | When the follow-up is based on the escalated output commit, its verified head descends from it and it passes the completion gate, the escalated issue is marked Done; its task stays `escalated` | Canceling the escalated issue |
 
 D6 and D7 are recorded in
 [ADR 0001](../adr/0001-follow-up-issue-on-escalation.md).
@@ -182,10 +176,6 @@ tests first, and is merged by a person (each touches files outside
 
 ### PR 5 — D3S-204: follow-up issue on escalation
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:9f59af52bd4580a5c3d05927a16e9bde6706795e91abbb41ed1a8d454d3d646b -->
-
 - New command `draft-followup <task_id> --file <draft.json>`, coordinator-only,
   under the turn lease. Draft schema `contracts/v1/followup-draft.schema.json`:
   title, readable description, goal, acceptance criteria, root-cause note. The
@@ -206,16 +196,17 @@ tests first, and is merged by a person (each touches files outside
   `orca linear relation add` (related). Idempotent: the manager marker is in the
   description and `_lookup` finds an existing issue by it before writing. A comment
   on the escalated issue gives root cause, open corrections and the link.
-- In the follow-up's done phase, Claude confirms the normal completion gate,
-  then checks that the verified follow-up head descends from the escalated
-  `output_commit`. For the squash merge, review the escalated task's base-to-output
-  diff against the actual merged commit. Record evidence that every escalated
-  change is present or replaced by an approved follow-up correction, and that the
-  merged commit satisfies the escalated issue's acceptance criteria.
-- Only when these checks succeed does the manager enqueue a completion comment
-  and Done for the escalated issue and close the escalated task's PR with a link
-  to the merged follow-up. The escalated task record stays `escalated`. Failed
-  checks or missing evidence leave the escalated issue and its PR untouched.
+- In the follow-up's done phase the manager checks, in Git and from its own records:
+  (1) the follow-up task's base is the escalated `output_commit`; (2) the follow-up's
+  verified head descends from it (`git merge-base --is-ancestor`); (3) the normal
+  completion gate passed, which already proves the squash commit corresponds to the
+  verified head (`complete --workspace`). The merged commit is not checked for
+  ancestry: `codex-merge` squash-merges, so the escalated commit is never an ancestor
+  of `main`.
+- Only when all three hold does the manager enqueue a completion comment and Done for
+  the escalated issue and close the escalated task's PR with a link to the merged
+  follow-up. The escalated task record stays `escalated`. If any check fails, the
+  escalated issue and its PR are left as they are.
 - Docs: `docs/operations/coordinator-phases.md` (on escalation:
   `superpowers:systematic-debugging`, then `draft-followup`; on refusal, HANDOFF as
   today), workflow.md phase gate 4, `docs/operations/orca.md`, `docs/contracts/v1.md`.
@@ -223,13 +214,11 @@ tests first, and is merged by a person (each touches files outside
 - Acceptance: each refusal above; a valid draft enqueues one `draft_issue` and one
   comment with base = escalated `output_commit` and `needs-approval`; second draft and
   follow-up-of-follow-up refused; adapter retry after an interrupted ack does not
-  create twice; a squash merge with verified escalated content and approved
-  corrections queues the completion comment and Done for the escalated issue
-  and closes its PR; missing ancestry at the verified head, missing or
-  unapproved changes at the merged commit, or incomplete evidence leave the
-  escalated issue and its PR untouched.
-
-<!-- /coderabbit-ai-generated:v1 -->
+  create twice; when all three done-phase checks hold (with a squash merge), the
+  completion comment and Done are enqueued for the escalated issue, its PR is closed
+  and its task stays `escalated`; when the base differs or the verified head does not
+  descend from the escalated `output_commit`, the escalated issue and its PR are left
+  as they are.
 
 ## 8. Handoff
 
