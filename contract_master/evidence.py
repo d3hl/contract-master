@@ -100,9 +100,11 @@ def tree_match(workspace, accepted, merged):
         # Read from the evidence file before schema validation: never let it reach git as an option.
         if not isinstance(commit, str) or not re.fullmatch("[0-9a-f]{40}", commit):
             raise ContractError("The " + name + " commit must be a full 40-character commit ID")
+        # Compare the objects named by the verified IDs, regardless of local replacement refs.
+        args = ("--no-replace-objects", "rev-parse", "--verify", "--quiet")
         try:
-            resolved = git(workspace, "rev-parse", "--verify", "--quiet", commit + "^{commit}").decode().strip()
-            tree = git(workspace, "rev-parse", "--verify", "--quiet", commit + "^{tree}").decode().strip()
+            resolved = git(workspace, *args, commit + "^{commit}").decode().strip()
+            tree = git(workspace, *args, commit + "^{tree}").decode().strip()
         except (OSError, subprocess.SubprocessError) as exc:
             raise ContractError("Cannot read the " + name + " tree: " + str(exc)) from exc
         if resolved != commit or len(tree) != 40:

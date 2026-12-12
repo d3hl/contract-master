@@ -56,6 +56,12 @@ class TreeMatchTests(unittest.TestCase):
         result = evidence.tree_match(self.repo, self.head, self.moved)
         self.assertNotEqual(result["accepted_tree"], result["merged_tree"])
 
+    def test_replacement_commit_cannot_mask_a_different_tree(self):
+        baseline = evidence.tree_match(self.repo, self.head, self.moved)
+        self.git("replace", self.moved, self.squash)
+
+        self.assertEqual(evidence.tree_match(self.repo, self.head, self.moved), baseline)
+
     def test_an_unknown_or_abbreviated_commit_fails_closed(self):
         with self.assertRaises(ContractError):
             evidence.tree_match(self.repo, self.head, "f" * 40)
