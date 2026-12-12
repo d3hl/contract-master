@@ -102,6 +102,29 @@ class ScanAPI:
         raise AssertionError("unexpected path " + path)
 
 
+class GapAPI:
+    """REST-shaped GitHub double for governance.gaps."""
+
+    def __init__(self, head, tip, commits, pulls, files=None, error=None):
+        self.head, self.tip, self.commits = head, tip, commits
+        self.pulls, self.files, self.error = pulls, files, error
+
+    def __call__(self, path):
+        if self.error and "/compare/" in path:
+            raise ProviderError(self.error)
+        if "/compare/" in path:
+            value = {"commits": self.commits, "ahead_by": len(self.commits)}
+            if self.files is not None:
+                value["files"] = self.files
+            return value
+        if "/commits/" in path and path.endswith("/pulls"):
+            sha = path.split("/commits/")[1].split("/")[0]
+            return self.pulls.get(sha, [])
+        if "/commits/" in path:
+            return {"sha": self.tip}
+        raise AssertionError("unexpected path " + path)
+
+
 class Clock:
     def __init__(self):
         self.now = 1000.0
@@ -500,6 +523,16 @@ class ReaderTests(unittest.TestCase):
         with self.assertRaises(ProviderError):
             governance._registry_at(reader, "example/repo", A)
 
+    def test_api_wraps_timeout_and_bad_json(self):
+        with mock.patch("contract_master.github.subprocess.run",
+                        side_effect=subprocess.TimeoutExpired("gh", 45)):
+            with self.assertRaises(ProviderError):
+                github.GitHub.api("x")
+        completed = subprocess.CompletedProcess(["gh"], 0, stdout="not json", stderr="")
+        with mock.patch("contract_master.github.subprocess.run", return_value=completed):
+            with self.assertRaises(ProviderError):
+                github.GitHub.api("x")
+
 
 class ScanTests(GovernanceFixture):
     def setUp(self):
@@ -595,6 +628,156 @@ class ScanTests(GovernanceFixture):
         self.pulls[1].update(state="open", merged=False, merged_at=None)
         governance.scan(self.gov, reader, self.registry, self.lease, lambda tip: True)
         self.assertEqual(self.gov.get("example/repo#1")["phase"], "verifying")
+
+
+class GapTests(GovernanceFixture):
+    def setUp(self):
+        super().setUp()
+        self.head = "1" * 40
+        self.c1, self.c2, self.c3, self.c4 = ("2" * 40, "3" * 40, "4" * 40, "5" * 40)
+        self.commits = [
+            {"sha": self.c4, "parents": [{"sha": self.c3}]},
+            {"sha": self.c3, "parents": [{"sha": self.c2}]},
+            {"sha": self.c2, "parents": [{"sha": self.c1}]},
+            {"sha": self.c1, "parents": [{"sha": self.head}]},
+        ]
+        self.pulls = {
+            self.c2: [{"number": 7, "html_url": "https://github.com/example/repo/pull/7",
+                       "user": {"login": "person"}, "merged_at": "2026-11-01T00:00:00Z"}],
+            self.c1: [],
+        }
+        with self.store.transaction() as db:
+            db.execute("INSERT INTO pr_reviews VALUES(?,?)", (
+                "example/repo#10", json.dumps({
+                    "key": "example/repo#10", "number": 10, "phase": "merged",
+                    "merge_receipt": {"merged_commit": self.c4}})))
+            db.execute("INSERT INTO tasks VALUES(?,?,?,?,?)", (
+                "t1", "D3S-1", "r", 0, json.dumps({
+                    "id": "t1", "phase": "done",
+                    "merge_receipt": {"merged_commit": self.c3}})))
+
+    def gaps(self, api):
+        reader = governance.GitHubReader(api=api)
+        return governance.gaps(self.gov, reader, self.registry, self.lease, self.head)
+
+    def stored(self, repo):
+        with self.store.transaction(write=False) as db:
+            row = db.execute("SELECT data FROM scan_state WHERE repo=?", (repo,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def test_classifies_governance_task_human_and_direct_commits(self):
+        api = GapAPI(self.head, self.c4, self.commits, self.pulls,
+                     files=[{"filename": "config/registry.json"}])
+        status = self.gaps(api)["gaps"][0]
+        self.assertFalse(status["current"])
+        self.assertEqual(status["ahead_by"], 4)
+        self.assertEqual(status["commits"], 4)
+        self.assertEqual(status["governance_merges"], 1)
+        self.assertEqual(status["task_merges"], 1)
+        self.assertEqual(status["human_merges"][0]["number"], 7)
+        self.assertFalse(status["human_merges"][0]["recorded"])
+        self.assertEqual(status["direct_pushes"], [self.c1])
+        self.assertTrue(status["registry_changed"])
+        self.assertFalse(status["truncated"], status)
+        self.assertEqual(self.stored("example/repo")["human_merges"][0]["number"], 7)
+
+    def test_current_checkout_records_no_gap(self):
+        api = GapAPI(self.head, self.head, [], {})
+        status = self.gaps(api)["gaps"][0]
+        self.assertTrue(status["current"])
+        self.assertEqual(status["tip"], self.head)
+        self.assertTrue(self.stored("example/repo")["current"])
+
+    def test_provider_error_is_recorded_not_raised(self):
+        api = GapAPI(self.head, self.c4, self.commits, self.pulls, error="boom")
+        status = self.gaps(api)["gaps"][0]
+        self.assertFalse(status["current"])
+        self.assertIn("boom", status["error"])
+        self.assertEqual(self.stored("example/repo")["error"], status["error"])
+
+    def test_missing_parent_marks_the_gap_truncated(self):
+        api = GapAPI(self.head, self.c4, [self.commits[0]], {})
+        status = self.gaps(api)["gaps"][0]
+        self.assertTrue(status["truncated"])
+        self.assertEqual(status["commits"], 1)
+
+    def test_file_cap_marks_registry_unknown_and_truncated(self):
+        api = GapAPI(self.head, self.c4, self.commits, self.pulls,
+                     files=[{"filename": "docs/%d" % index} for index in range(300)])
+        status = self.gaps(api)["gaps"][0]
+        self.assertIsNone(status["registry_changed"])
+        self.assertTrue(status["truncated"])
+
+    def test_missing_file_list_is_unknown(self):
+        api = GapAPI(self.head, self.c4, self.commits, self.pulls, files=None)
+        status = self.gaps(api)["gaps"][0]
+        self.assertIsNone(status["registry_changed"])
+        self.assertTrue(status["truncated"])
+
+    def test_non_string_merged_commit_does_not_disable_the_gauge(self):
+        with self.store.transaction() as db:
+            db.execute("INSERT INTO pr_reviews VALUES(?,?)", (
+                "example/repo#11", json.dumps({
+                    "key": "example/repo#11", "number": 11, "phase": "merged",
+                    "merge_receipt": {"merged_commit": [123]}})))
+        api = GapAPI(self.head, self.c4, self.commits, self.pulls,
+                     files=[{"filename": "config/registry.json"}])
+        status = self.gaps(api)["gaps"][0]
+        self.assertEqual(status["governance_merges"], 1)
+        self.assertFalse(status["truncated"])
+
+    def test_disabled_repo_rows_are_removed(self):
+        with self.store.transaction() as db:
+            db.execute("INSERT INTO scan_state(repo,data) VALUES(?,?)",
+                       ("other/repo", json.dumps({"repo": "other/repo", "error": "old"})))
+        api = GapAPI(self.head, self.head, [], {})
+        self.gaps(api)
+        self.assertIsNone(self.stored("other/repo"))
+        self.assertTrue(self.stored("example/repo")["current"])
+
+    def test_an_open_pr_association_is_a_direct_push(self):
+        pulls = dict(self.pulls)
+        pulls[self.c2] = [{"number": 7, "html_url": "u", "user": {"login": "person"},
+                           "merged_at": None, "merged": False}]
+        api = GapAPI(self.head, self.c4, self.commits, pulls,
+                     files=[{"filename": "config/registry.json"}])
+        status = self.gaps(api)["gaps"][0]
+        self.assertEqual(status["human_merges"], [])
+        self.assertIn(self.c2, status["direct_pushes"])
+
+    def test_merge_commit_follows_the_first_parent(self):
+        commits = copy.deepcopy(self.commits)
+        commits[0]["parents"] = [{"sha": self.c3}, {"sha": "9" * 40}]
+        api = GapAPI(self.head, self.c4, commits, self.pulls,
+                     files=[{"filename": "config/registry.json"}])
+        status = self.gaps(api)["gaps"][0]
+        self.assertEqual(status["commits"], 4)
+        self.assertEqual(status["direct_pushes"], [self.c1])
+
+    def test_malformed_block_replaces_a_stale_current_row(self):
+        with self.store.transaction() as db:
+            db.execute("INSERT OR REPLACE INTO scan_state(repo,data) VALUES(?,?)",
+                       ("example/repo", json.dumps({"repo": "example/repo", "current": True})))
+        broken = copy.deepcopy(self.registry)
+        broken["repositories"]["example/repo"]["governance_review"] = {"enabled": True}
+        reader = governance.GitHubReader(api=GapAPI(self.head, self.head, [], {}))
+        result = governance.gaps(self.gov, reader, broken, self.lease, self.head)
+        self.assertIn("error", result["gaps"][0])
+        stored = self.stored("example/repo")
+        self.assertFalse(stored["current"])
+        self.assertIn("error", stored)
+
+    def test_each_enabled_repository_gets_a_row(self):
+        registry = copy.deepcopy(self.registry)
+        registry["repositories"]["example/other"] = copy.deepcopy(
+            registry["repositories"]["example/repo"])
+        registry["repositories"]["example/other"]["url"] = "https://github.com/example/other"
+        api = GapAPI(self.head, self.head, [], {})
+        reader = governance.GitHubReader(api=api)
+        result = governance.gaps(self.gov, reader, registry, self.lease, self.head)
+        self.assertEqual([item["repo"] for item in result["gaps"]],
+                         ["example/repo", "example/other"])
+        self.assertTrue(self.stored("example/other")["current"])
 
 
 class RefreshTests(GovernanceFixture):

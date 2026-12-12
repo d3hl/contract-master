@@ -7,6 +7,10 @@ core prompt's lease, outbox, trust and closeout rules apply in every section.
 
 ## Governance
 
+Run `review-gap` before `review-scan`: it records how far the checkout is behind
+`origin/<base>` and what was merged outside the governance path, and it never changes
+`pr_reviews` or merges. Run it even when `review-refresh` refuses.
+
 For each `verifying` governance record, run `review-inspect` in a clean checkout of the
 exact head, have Antigravity judge it with `antigravity-verify` (or `codex-verify` when
 it defers; see "Independent verification" in the Orca coordination doc), then record

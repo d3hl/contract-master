@@ -57,6 +57,7 @@ COMMANDS = {
     "turn-brief": (),
     "review-refresh": (),
     "review-scan": (),
+    "review-gap": (),
     "review-list": (),
     "review-show": ("key",),
     "review-inspect": ("key", "workspace"),
@@ -80,7 +81,7 @@ LEASE_COMMANDS = set(REPORT_METHODS) | {
     "intake", "reconcile", "claim", "prepare-dispatch", "observe-head", "confirm-merge",
     "open-pr", "codex-merge", "release", "supersede", "settle-external", "flush", "flush-one", "recover-not-sent",
     "export-handoffs",
-    "review-refresh", "review-scan", "review-verify", "review-merge", "review-confirm",
+    "review-refresh", "review-scan", "review-gap", "review-verify", "review-merge", "review-confirm",
 }
 
 
@@ -319,6 +320,21 @@ def review_scan(store, registry, args, reader=None):
     return governance.scan(engine, reader or governance.GitHubReader(), registry, args.lease, root_ok)
 
 
+def review_gap(store, registry, args):
+    """Record how far the checkout is behind each governance repo, without changing records."""
+    if Path(args.registry).resolve() != (ROOT / "config/registry.json").resolve():
+        raise ContractError("review-gap requires the checkout's config/registry.json")
+    if not clean_checkout(ROOT):
+        raise ContractError("review-gap requires a clean checkout")
+    head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+                          capture_output=True, text=True, check=False)
+    if head.returncode:
+        raise ContractError("review-gap cannot read checkout HEAD")
+    engine = governance.Governance(store, registry)
+    return governance.gaps(engine, governance.GitHubReader(), registry, args.lease,
+                           head.stdout.strip())
+
+
 def review_inspect(store, registry, args):
     from .evidence import inspect_checkout
     record = governance.Governance(store, registry).get(args.key)
@@ -365,6 +381,8 @@ def review_commands(store, registry, args):
         return review_refresh(store, registry, args)
     if args.command == "review-scan":
         return review_scan(store, registry, args)
+    if args.command == "review-gap":
+        return review_gap(store, registry, args)
     if args.command == "review-list":
         return summarize_reviews(engine.list()) if args.summary else engine.list()
     if args.command == "review-show":

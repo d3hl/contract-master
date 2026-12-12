@@ -73,9 +73,9 @@ Read one issue's latest HANDOFF with `latest-handoff ISSUE`.
 Run `reconcile --lease <lease> --summary`: it lists each issue once under its reason
 and writes the full output to a private file. Leave parents, incomplete work and
 unmet dependencies unqueued with their reasons; clarify missing requirements in Linear
-through the outbox. Then run `review-refresh --lease <lease>` and
-`review-scan --lease <lease>` (if `review-refresh` refuses, report it and skip
-`review-scan`), and `review-list --summary` for the open governance records.
+through the outbox. Run `review-refresh --lease <lease>`, `review-gap --lease
+<lease>`, `review-scan --lease <lease>` (if refresh refuses, report it and skip
+`review-scan`), and `review-list --summary`.
 
 Read manager state only through the manager: `tasks` (add `--issue ISSUE`), `show
 TASK`, `outbox-list`, `review-list --summary` and `review-show KEY`. Never open
@@ -148,6 +148,7 @@ Generated from `contract_master/__main__.py`; a test fails when they drift.
 - `turn-brief`
 - `review-refresh --lease LEASE`
 - `review-scan --lease LEASE`
+- `review-gap --lease LEASE`
 - `review-list [--summary]`
 - `review-show KEY`
 - `review-inspect KEY WORKSPACE`
