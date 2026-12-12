@@ -57,7 +57,9 @@ Codex: review-inspect (trusted-base check argv at exact head) + diff review
 - **Escalation is final for automation.** Two `changes` verdicts on a PR (counted
   across all its heads), a human veto, an unmergeable PR or a merge at an
   unverified head set `escalated`. Later heads or base moves never reopen it;
-  a person merges or closes the PR by hand.
+  a person merges or closes the PR by hand. Once that PR is closed, the record
+  stays `escalated` with `closed_at`/`closed_state` set, and `review-scan` stops
+  reading it (a reopened PR clears both).
 
 ## Registry block
 

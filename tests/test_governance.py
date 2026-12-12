@@ -304,6 +304,30 @@ class IntakeTests(GovernanceFixture):
         self.assertEqual(len(observed["history"]), before)
         self.assertEqual(observed["base_sha"], C)
 
+    def test_escalated_record_records_closed_pr_without_rewriting(self):
+        record = self.verified("changes")
+        second = self.evidence(record, "changes")
+        second["corrections"] = ["Also correct the onboarding example"]
+        escalated = self.gov.verify(self.lease, KEY, second)
+        self.clock.now += 1
+        closed = self.intake(pull=pull(state="closed", merged=True,
+                                       merged_at="2026-11-25T00:00:00Z"), base_sha=C)
+        self.assertEqual(closed["phase"], "escalated")
+        self.assertEqual(closed["closed_state"], "merged")
+        self.assertEqual(closed["closed_at"], self.clock.now)
+        self.assertEqual(closed["history"], escalated["history"])
+        self.assertEqual(closed["base_sha"], escalated["base_sha"])
+        self.assertEqual(self.gov.get(KEY)["closed_state"], "merged")
+        self.clock.now += 1
+        again = self.intake(pull=pull(state="closed", merged=True,
+                                      merged_at="2026-11-25T00:00:00Z"), base_sha=C)
+        self.assertEqual(again["closed_at"], closed["closed_at"])
+        reopened = self.intake(base_sha=C)
+        self.assertEqual(reopened["phase"], "escalated")
+        self.assertIsNone(reopened["closed_at"])
+        self.assertIsNone(reopened["closed_state"])
+        self.assertIsNone(self.gov.get(KEY)["closed_at"])
+
     def test_merged_record_is_never_rewritten(self):
         record = self.verified()
         app = self.app()
@@ -606,6 +630,27 @@ class ScanTests(GovernanceFixture):
         reader = governance.GitHubReader(api=api)
         governance.scan(self.gov, reader, self.registry, self.lease, lambda tip: True)
         self.assertFalse(any("/pulls/1" in path or "/pulls/2" in path for path in api.calls))
+
+    def test_scan_stops_reading_escalated_record_once_its_pr_is_closed(self):
+        with self.store.transaction() as db:
+            db.execute("INSERT OR REPLACE INTO pr_reviews VALUES(?,?)", (
+                "example/repo#1", json.dumps({
+                    "key": "example/repo#1", "repo": "example/repo", "number": 1,
+                    "phase": "escalated", "closed_at": None, "closed_state": None,
+                    "base_sha": A, "head_sha": A,
+                    "history": [{"head_sha": A, "base_sha": A, "at": 1.0}], "files": []})))
+        self.pulls[1].update(state="closed", merged=True, merged_at="2026-11-25T00:00:00Z")
+        api = ScanAPI({1: self.pulls[1]}, self.files, self.contents, B, MB)
+        reader = governance.GitHubReader(api=api)
+        governance.scan(self.gov, reader, self.registry, self.lease, lambda tip: True)
+        record = self.gov.get("example/repo#1")
+        self.assertEqual(record["phase"], "escalated")
+        self.assertEqual(record["closed_state"], "merged")
+        self.assertEqual(record["history"], [{"head_sha": A, "base_sha": A, "at": 1.0}])
+        self.assertEqual(record["base_sha"], A)
+        api.calls.clear()
+        governance.scan(self.gov, reader, self.registry, self.lease, lambda tip: True)
+        self.assertFalse(any("/pulls/1" in path for path in api.calls))
 
     def test_scan_ignores_closed_pulls_without_records(self):
         self.pulls[1].update(state="closed", merged=True,
