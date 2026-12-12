@@ -28,6 +28,7 @@ COMMANDS = {
     "export-handoffs": (),
     "intake": ("file",),
     "inspect-checkout": ("task", "workspace", "commit"),
+    "run-checks": ("target", "workspace", "commit"),
     "show": ("task",),
     "tasks": (),
     "outbox-list": (),
@@ -149,6 +150,8 @@ def run(args):
         issue = task["issue"]
         checks = {key: task["policy"]["checks"][key] for key in issue["required_checks"]}
         return inspect_checkout(args.workspace, issue["base_commit"], args.commit, issue["allowed_scope"], checks)
+    if command == "run-checks":
+        return run_checks(manager, Store(args.database), registry, args)
     if command == "show":
         return manager.task(args.task)
     if command == "claim":
@@ -357,6 +360,20 @@ def review_merge(store, registry, args):
 
     return engine.merge(args.lease, args.key, github_app.RepoApp(repo, "merge"),
                         github.GitHub(), read_base_tip)
+
+
+def run_checks(manager, store, registry, args):
+    """Sandboxed registry checks at one commit (the merged-commit rerun): a task ID or a `repo#N` governance key."""
+    from .evidence import commit_checks
+    if "#" in args.target:
+        record = governance.Governance(store, registry).get(args.target)
+        if not record:
+            raise ContractError("Unknown governance record")
+        checks = record["checks"]
+    else:
+        task = manager.task(args.target)
+        checks = {key: task["policy"]["checks"][key] for key in task["issue"]["required_checks"]}
+    return commit_checks(args.workspace, args.commit, checks)
 
 
 def review_commands(store, registry, args):

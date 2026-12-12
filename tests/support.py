@@ -14,6 +14,37 @@ B = "b" * 40
 C = "c" * 40
 
 
+class DirectSandbox:
+    """Test double for sandbox.Sandbox: runs checks unisolated so CI hosts without bwrap can test the flow."""
+    def __init__(self, fail=None, refused=()):
+        self.calls, self.fail, self._refused = [], fail, list(refused)
+
+    def probe(self):
+        self.calls.append(("probe",))
+        if self.fail:
+            from contract_master.contracts import ContractError
+            raise ContractError("Check sandbox unavailable: " + self.fail)
+        return {"mechanism": "direct", "version": "test", "network": "host", "allowed_hosts": [], "tree": "clone"}
+
+    def session(self):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def run(self, command, work, timeout):
+        self.calls.append(("run", str(work)))
+        return subprocess.run(command, cwd=str(work), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              timeout=timeout, check=False)
+
+    def refused(self):
+        taken, self._refused = self._refused, []
+        return taken
+
+
 class FakeLinear:
     """Deterministic transport; NOT a model run or proof of provider compatibility."""
     def __init__(self):

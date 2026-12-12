@@ -55,7 +55,10 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
    merge can pass it too); the code above fixes the method, so add no other detector
    (workflow: Phase gates step 6).
 6. Rerun every registry check ID against the `merged_commit`, not the accepted head,
-   and keep the command and its output as evidence. Only these count: the task's
+   with `run-checks TARGET WORKSPACE MERGED_COMMIT` (TARGET is the task ID or the
+   governance key) in a clean checkout at that commit, never the raw argv: it runs the
+   checks in the verification sandbox. Keep the
+   command and its output as evidence. Only these count: the task's
    `required_checks` (`manager.py` `_checks`, called by `complete`) or the governance
    record's `checks` snapshot (`governance.py` `confirm`). GitHub branch-protection
    status checks gate the merge (`merging.py` `_merge`). After it they are
