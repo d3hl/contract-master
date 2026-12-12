@@ -83,11 +83,11 @@
           "config/registry.json",
           "docs/onboarding",
           "docs/knowledge",
-          "docs/operations",
+          "docs/operations/HANDOFF.md",
+          "docs/operations/d3s-99-review.md",
           "docs/plans",
           "README.md",
-          "tests",
-          "scripts"
+          "tests"
         ],
         "registry_fields": [
           "allowed_scope",

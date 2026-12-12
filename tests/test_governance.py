@@ -441,9 +441,9 @@ class ContractMasterAllowedPathsTests(GovernanceFixture):
         "config/registry.json",
         "docs/knowledge",
         "docs/onboarding",
-        "docs/operations",
+        "docs/operations/HANDOFF.md",
+        "docs/operations/d3s-99-review.md",
         "docs/plans",
-        "scripts",
         "tests",
     ]
 
@@ -467,13 +467,24 @@ class ContractMasterAllowedPathsTests(GovernanceFixture):
         record = self.intake(files=["tests/test_x.py"])
         self.assertEqual(record["phase"], "verifying")
 
-    def test_scripts_change_is_eligible(self):
-        record = self.intake(files=["scripts/x.sh"])
+    def test_handoff_change_is_eligible(self):
+        record = self.intake(files=["docs/operations/HANDOFF.md"])
         self.assertEqual(record["phase"], "verifying")
 
     def test_high_risk_paths_stay_ineligible(self):
         for name in ("docs/policies/workflow.md", "AGENTS.md",
-                     ".claude/skills/x/SKILL.md", "contract_master/x.py"):
+                     ".claude/skills/x/SKILL.md", "contract_master/x.py",
+                     # Review, coordinator and activation controls stay human-merged.
+                     "docs/operations/pilot.md", "docs/operations/verifier-prompt.md",
+                     "docs/operations/coordinator-prompt.md",
+                     "docs/operations/coordinator-phases.md", "docs/operations/orca.md",
+                     "docs/operations/verification.md",
+                     "docs/operations/runner-verification.md",
+                     "docs/operations/linear-status-audit.md",
+                     "docs/operations/worker-host.md", "docs/operations/history.md",
+                     "docs/operations/new.md",
+                     # Scripts run on hosts (bot precheck, provisioning).
+                     "scripts/bot_precheck.py", "scripts/setup.sh", "scripts/x.sh"):
             with self.subTest(name=name):
                 self.setUp()
                 record = self.intake(files=[name])

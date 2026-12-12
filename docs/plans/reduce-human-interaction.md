@@ -106,18 +106,27 @@ tests first, and is merged by a person (each touches files outside
 ### PR 1 — D3S-200: widen governance allowed paths
 
 - `config/registry.json`, `d3hl/contract-master` `governance_review.allowed_paths`:
-  add `docs/operations`, `docs/plans`, `README.md`, `tests`, `scripts`; keep
-  `config/registry.json`, `docs/onboarding`, `docs/knowledge`
-  (`docs/operations/HANDOFF.md` is covered by `docs/operations`).
+  add `docs/operations/d3s-99-review.md`, `docs/plans`, `README.md`, `tests`; keep `config/registry.json`,
+  `docs/onboarding`, `docs/knowledge`, `docs/operations/HANDOFF.md`.
+  `docs/operations` is listed file by file: the rest of it holds the activation
+  gates and their evidence (`pilot.md`, `linear-status-audit.md`,
+  `verification.md`, `runner-verification.md`) and the instructions automation
+  follows (`verifier-prompt.md`, `coordinator-prompt.md`, `coordinator-phases.md`,
+  `orca.md`, `worker-host.md`). `history.md` stays out because the registry must
+  not name it (`test_history_is_not_startup_reading`). A new file there is
+  human-merged until listed.
 - Stay out: `docs/policies`, `docs/contracts`, `docs/adr`, `docs/agents`,
   `AGENTS.md`, `CLAUDE.md`, `GLOSSARY.md`, `.claude/**`, `contract_master/**`,
-  `contracts/**`, other `config/` files. `checks` stays `["unit"]`.
+  `contracts/**`, other `config/` files, the other `docs/operations` files, and
+  `scripts/**` (the bot precheck and host provisioning run on hosts). `checks`
+  stays `["unit"]`.
 - Also ships this plan, `GLOSSARY.md`, the ADR, `docs/agents/` and the AGENTS.md and
   CLAUDE.md lines that point at them.
 - Acceptance: a PR changing only `docs/plans/x.md`, `tests/test_x.py` or
-  `scripts/x.sh` is eligible; one changing `docs/policies/workflow.md`, `AGENTS.md`,
-  `.claude/skills/x/SKILL.md` or `contract_master/x.py` stays ineligible with the
-  existing reason.
+  `docs/operations/HANDOFF.md` is eligible; one changing `docs/policies/workflow.md`,
+  `AGENTS.md`, `.claude/skills/x/SKILL.md`, `contract_master/x.py`, any other
+  `docs/operations` file (including a new one) or any `scripts/` file stays
+  ineligible with the existing reason.
 
 ### PR 2 — D3S-201: `owner-merge` label
 
