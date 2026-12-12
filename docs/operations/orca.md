@@ -15,8 +15,9 @@ follows this resolution and never switches builds on failure.
 No Orca automation existed at bootstrap. `config/orca-automation.json` records the
 one Orca-owned schedule. It was installed at pilot gate 7 as automation
 `dc0657b8-923e-4d65-a57f-0a1d8b8ab4a9` on NTNSG-RH1 (every ten minutes) and moved
-on 2026-11-03 to `c0e63d16-c147-40b2-bb1b-5698891f2ff0` on ntnsg-rh3 (daily at
-12:00 SGT since 2026-12-01, fresh session per run). 1.4.281+ also exposes Linear
+on 2026-11-03 to `c0e63d16-c147-40b2-bb1b-5698891f2ff0` on ntnsg-rh3 (once a day
+since 2026-12-01, fresh session per run; since 2026-12-12 ticks at 12:00-20:00 SGT
+every two hours until one turn completes). 1.4.281+ also exposes Linear
 event triggers (`linear.issue_created`, `linear.issue_moved`) used by the advisory
 Intake desk bot, though Orca starts nothing
 for the owner's own Linear changes. Full reconciliation remains the working intake path.
@@ -55,6 +56,13 @@ of the automation is still `dispatched`**. Orca does not serialize runs: on
 2026-10-29 it started run 106 while run 105 was mid-task, and both coordinators
 held the same owner token. A run is marked `dispatched` only after its precheck, so
 the check does not see itself; an unreadable run list also skips the tick.
+
+The same run-list check makes the schedule retry: ticks fire at 12:00, 14:00, 16:00,
+18:00 and 20:00 SGT, and a tick is skipped once any run (scheduled or manual) that
+started at or after 12:00 SGT today is `completed`. A tick skipped for a busy checkout
+(a feature branch or uncommitted files, as on 2026-12-11 and 2026-12-12) therefore
+delays the day's turn instead of losing it; `failed` runs do not count. Do manual
+work in a separate worktree, never in the coordinator's checkout.
 
 Run status alone is not enough: Orca marks a **manually started** run `completed`
 while its session is still working, so on 2026-10-30 scheduled runs 133 and 134
