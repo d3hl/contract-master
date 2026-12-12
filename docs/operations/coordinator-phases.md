@@ -8,8 +8,9 @@ core prompt's lease, outbox, trust and closeout rules apply in every section.
 ## Governance
 
 For each `verifying` governance record, run `review-inspect` in a clean checkout of the
-exact head, have Antigravity judge it with `antigravity-verify` (see "Independent
-verification" in the Orca coordination doc), then record `review-verify`. For each
+exact head, have Antigravity judge it with `antigravity-verify` (or `codex-verify` when
+it defers; see "Independent verification" in the Orca coordination doc), then record
+`review-verify`. For each
 `awaiting_merge` record run `review-merge` as a dry run, then `review-merge --live`
 once the gates pass. Before `--live`, read every check suite on the exact head (`gh api
 repos/<repo>/commits/<head>/check-suites`): if a required suite has not passed, GitHub
@@ -84,9 +85,11 @@ that head, stopping early at its review or a "Review failed" or "Review skipped"
 (no review: pass `none` and say why in HANDOFF); fill in
 `docs/operations/verifier-prompt.md` with the manager's check results and CodeRabbit's
 unresolved comments as data; run `antigravity-verify`; submit a `verdict` with
-`verify`. On `deferred` (quota), record HANDOFF and leave the task in verification for
-the next turn: it is not a verdict and spends no attempt. Never run `agy` directly, and
-never verify yourself.
+`verify`. On `deferred` (quota), once the Codex fallback is active (orca.md), run `codex-verify` in the same turn with the same
+checkout and schema and the prompt filled for Codex, and submit its `verdict` the same
+way. If Codex defers too, record HANDOFF and leave the task in verification for the
+next turn: it is not a verdict and spends no attempt. Never run `agy` or Codex
+directly, and never verify yourself.
 
 Feed actionable failures back for at most one rework. Escalate unresolved findings to
 a human. Move checked implementation to In Review. For a failed check or verifier

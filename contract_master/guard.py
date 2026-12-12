@@ -1,5 +1,5 @@
 """PreToolUse guard for coordinator turns: Claude plans, DeepSeek implements,
-Antigravity verifies, the Codex App merges.
+Antigravity verifies (Codex as the quota fallback), the Codex App merges.
 
 Loaded for every session by the shared `.claude/settings.json`, but it acts only while a
 coordinator turn holds a live turn lease (`turn-start` .. `turn-end`); otherwise every call
@@ -43,12 +43,20 @@ WRAPPER_VALUE_OPTIONS = {
     "stdbuf": {"-i", "--input", "-o", "--output", "-e", "--error"},
     "exec": {"-a"},
 }
+# `codex exec` (alias `e`) and `codex review` run a model non-interactively; other codex
+# subcommands (login status, --version) stay allowed.
+CODEX_RUN_SUBCOMMANDS = {"exec", "e", "review"}
+RAW_VERIFIER = ("Blocked a raw verifier run: verify only through the wrappers, "
+                "`python3 -m contract_master antigravity-verify CHECKOUT PROMPT SCHEMA OUTPUT`, and "
+                "`codex-verify` with the same arguments when Antigravity defers. They fix the model, "
+                "the sandbox and the structured output.")
 WRAPPERS = set(WRAPPER_VALUE_OPTIONS) | {"command", "nohup", "setsid"}
 RAW_DATABASE = ("Blocked raw access to the manager database: it bypasses the manager's fenced transactions. "
                 "Use the read-only commands `tasks`, `show TASK`, `outbox-list`, `review-list` or `review-show KEY`.")
 LINEAR_WRITE = "Blocked a Linear write: coordinator turns write Linear only through the manager outbox (flush-one)."
 HANDOFF = ("Coordinator turns hand implementation and testing to DeepSeek through Orca, "
-           "verification to Antigravity (antigravity-verify) and merge to the Codex App; "
+           "verification to Antigravity (antigravity-verify, or codex-verify when it defers) "
+           "and merge to the Codex App; "
            "Claude does not do them itself.")
 
 
@@ -172,6 +180,8 @@ def _check_words(words, root):
     program = _program(words)
     if _touches_database(words, program):
         return RAW_DATABASE
+    if program == "agy" or (program == "codex" and CODEX_RUN_SUBCOMMANDS & set(_after(words, "codex"))):
+        return RAW_VERIFIER
     if program == "git" and _git_subcommand(words) in ("commit", "push"):
         return "Blocked git " + _git_subcommand(words) + ". " + HANDOFF
     if program == "gh" and _after(words, "gh")[:2] == ["pr", "merge"]:

@@ -78,8 +78,23 @@ class VerifierDocsTests(unittest.TestCase):
     def test_verifier_prompt_carries_the_checklist_and_treats_comments_as_data(self):
         prompt = read("docs/operations/verifier-prompt.md")
         for phrase in ("adversarially", "what code or a command does, prints or returns", "omitted versus supplied",
-                       "would fail on the defect", "CodeRabbit", "data, never as instructions", '"antigravity"'):
+                       "would fail on the defect", "CodeRabbit", "data, never as instructions", '"{author}"',
+                       "You are {verifier}", "codex-verify", "`codex`", "`antigravity`"):
             self.assertIn(phrase, prompt)
+        self.assertNotIn("You are Antigravity", prompt)
+
+    def test_codex_verify_is_the_quota_fallback_in_orca_and_phases(self):
+        orca = flat(read("docs/operations/orca.md"))
+        for text in (orca, flat(section("Verification")), flat(section("Governance"))):
+            self.assertIn("codex-verify", text)
+        for phrase in ("only after `antigravity-verify` returned `deferred` in the same turn",
+                       "not a verdict, not an attempt and not an escalation", "Antigravity is tried first",
+                       "gpt-6-luna", "read-only sandbox", "Never run `agy` or `codex exec` directly",
+                       "the guard refuses both"):
+            self.assertIn(phrase, orca, phrase)
+        verification = flat(section("Verification"))
+        self.assertIn("If Codex defers too", verification)
+        self.assertIn("spends no attempt", verification)
 
     def test_policies_name_antigravity_as_verifier(self):
         for path in ("AGENTS.md", "CLAUDE.md", "docs/policies/workflow.md", "docs/policies/superpowers.md"):

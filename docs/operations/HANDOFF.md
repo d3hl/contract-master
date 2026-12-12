@@ -8,7 +8,7 @@ lives in Linear and the manager database.
 - Coordinator: automation `c0e63d16-…` on ntnsg-rh3, enabled, `0 12 * * *` SGT,
   agent `claude` ([orca.md](orca.md)). `doctor`: no blockers; outbox fully delivered.
 - Workers: DeepSeek via OpenCode `opencode2` on `alma-worker` ([worker host](worker-host.md)).
-- Verification: Antigravity (`antigravity-verify`); the `d3hl-codex` App approves and merges.
+- Verification: Antigravity; `codex-verify` falls back on quota after its proof; `d3hl-codex` merges.
 
 ## Open blockers
 
@@ -19,10 +19,10 @@ lives in Linear and the manager database.
 
 ## Owner actions
 
-- Before cancelling the Codex subscription: move or disable the enabled automations
-  still on Codex (Docs upkeep `30bb32b9`, Intake desk `8c4e078c` and `10891a78`,
-  OrcaUP `5a884f94`, Owner briefing `1595e58f`, Security check `1136b77f`), and update
-  target repositories' `AGENTS.md` wording.
+- Before cancelling the Codex subscription: drop the Codex fallback (orca.md step 6), move
+  or disable the automations still on Codex (Docs upkeep `30bb32b9`, Intake desk `8c4e078c`
+  and `10891a78`, OrcaUP `5a884f94`, Owner briefing `1595e58f`, Security check `1136b77f`),
+  and update target repositories' `AGENTS.md` wording.
 - corp-integrated-dashboard is still on phase A protection although `d3hl-codex` has
   merged there (PR #12, 2026-11-26); phase B is the owner's call.
 

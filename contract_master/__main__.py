@@ -49,6 +49,7 @@ COMMANDS = {
     "settle-external": REPORT,
     "bundle": ("commit",),
     "antigravity-verify": ("checkout", "prompt", "schema", "output"),
+    "codex-verify": ("checkout", "prompt", "schema", "output"),
     "turn-start": (),
     "turn-renew": ("lease",),
     "turn-end": ("lease",),
@@ -119,6 +120,9 @@ def run(args):
     if command == "antigravity-verify":
         from . import antigravity
         return antigravity.run(args.checkout, args.prompt, args.schema, args.output)
+    if command == "codex-verify":
+        from . import codex_verify
+        return codex_verify.run(args.checkout, args.prompt, args.schema, args.output)
     if command == "turn-brief":
         return brief.turn_brief(Store(args.database), registry, Orca())
     if command.startswith("turn-"):

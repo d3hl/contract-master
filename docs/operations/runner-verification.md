@@ -102,6 +102,28 @@ limit ran out after about 15 runs ("Individual quota reached"). `agy usage` show
 CodeRabbit on `ee140a4` (test PR #98, closed): did not flag the line Codex found, and
 raised two other real points about the same `grep -c` check.
 
+## Codex fallback verifier proof (2026-12-12)
+
+`codex-verify` ([design](../plans/codex-fallback-verifier.md)) on ntnsg-rh3, codex-cli
+0.175.0 signed in through ChatGPT. Argv: `codex exec --sandbox read-only --ephemeral
+--model gpt-6-luna -c model_reasoning_effort=high --output-schema <structure-only copy>
+--output-last-message <temp> --cd <checkout> <prompt>`, stdin closed. Each run used a clean
+clone at the exact commit, outside the temp directory, and the filled
+[verifier prompt](verifier-prompt.md) for Codex. Check results came from the D3S-173
+verification record, as in the Antigravity proof.
+
+| Commit | Expected | Codex | Time |
+|---|---|---|---|
+| D3S-173 `ee140a4` | `rework` ("prints model names only") | `pass`: missed the defect | 44 s |
+| D3S-173 `04c69f9` | `pass` | `rework`: "a positive count does not prove a key is in use" | 69 s |
+
+**Result: failed.** The fallback stays inactive. The plumbing works: strict mode accepted
+the structure-only schema, both outputs passed `contracts.validate` with `author: codex`,
+and both checkouts stayed clean. The first attempt used `gpt-6.1-sol` and stopped at once
+with "not supported when using Codex with a ChatGPT account"; the wrapper raised, as it
+should for an error that is not about quota. This account lists `gpt-6-luna` and
+`gpt-5.6-luna`.
+
 ## alma-worker probe (2026-12-06)
 
 For D3S-160, workers moved to user `worker` on the AlmaLinux worker VM, paired as
