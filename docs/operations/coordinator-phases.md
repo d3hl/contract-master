@@ -110,7 +110,8 @@ that is not an escalation: rerun it next turn. Never retry it in a loop; a singl
 rerun is safe after an interruption. Claude then reviews merged correspondence, checks
 and acceptance: apply the `cm-completion` skill before `complete`, using
 `superpowers:verification-before-completion`, and rerun the checks on the merged commit
-with their output as evidence. Run `complete`, which enqueues Done, only on its
+with their output as evidence, unless the merged tree equals the accepted head's tree:
+then reuse the verification checks and pass `--workspace` (`cm-completion` step 6). Run `complete`, which enqueues Done, only on its
 COMPLETE verdict (rows 1-7), then report row 8. On HOLD, do not run it: for a pending
 check alone, record it with `handoff` and check again next turn; escalate any failure.
 

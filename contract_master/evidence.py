@@ -4,6 +4,7 @@ Candidate code runs only in the bwrap sandbox (sandbox.py), each check in a thro
 after the diff has been read. The verifier's checkout is never touched by candidate code.
 """
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -90,3 +91,44 @@ def commit_checks(workspace, commit, checks, sandbox=None):
     workspace = _at(workspace, commit, "Checkout HEAD differs from the commit or the checkout is not clean")
     isolation, results = run_checks(workspace, commit, checks, sandbox)
     return {"commit": commit, "checks": results, "isolation": isolation}
+
+
+def tree_match(workspace, accepted, merged):
+    """Tree IDs of both commits, read from Git; a commit ID fixes its tree, so any checkout holding both answers."""
+    found = {}
+    for name, commit in (("accepted", accepted), ("merged", merged)):
+        # Read from the evidence file before schema validation: never let it reach git as an option.
+        if not isinstance(commit, str) or not re.fullmatch("[0-9a-f]{40}", commit):
+            raise ContractError("The " + name + " commit must be a full 40-character commit ID")
+        # Compare the objects named by the verified IDs, regardless of local replacement refs.
+        args = ("--no-replace-objects", "rev-parse", "--verify", "--quiet")
+        try:
+            resolved = git(workspace, *args, commit + "^{commit}").decode().strip()
+            tree = git(workspace, *args, commit + "^{tree}").decode().strip()
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ContractError("Cannot read the " + name + " tree: " + str(exc)) from exc
+        if resolved != commit or len(tree) != 40:
+            raise ContractError("The " + name + " commit must be a full commit present in the workspace")
+        found[name + "_commit"], found[name + "_tree"] = commit, tree
+    return found
+
+
+def merged_checks(evidence, required_ids, stored_checks, trees=None):
+    """Done-phase checks: all passing on the merged commit (returns None), or the stored passing
+    verification results at the accepted commit when the manager's own Git read shows equal trees
+    (returns those trees, recorded as `checks_reused`). Anything else is refused."""
+    checks, accepted, merged = evidence["checks"], evidence["accepted_commit"], evidence["merged_commit"]
+    ids = [check["id"] for check in checks]
+    if len(ids) != len(set(ids)) or set(ids) != set(required_ids):
+        raise ContractError("Required check set differs")
+    if all(check["commit"] == merged and check["passed"] for check in checks):
+        return None
+    if not trees or trees.get("accepted_commit") != accepted or trees.get("merged_commit") != merged:
+        raise ContractError("Checks must pass on the merged commit; reuse needs the manager's tree comparison")
+    if not trees.get("accepted_tree") or trees["accepted_tree"] != trees.get("merged_tree"):
+        raise ContractError("Merged tree differs from the verified tree: rerun the checks on the merged commit")
+    stored = {check["id"]: check for check in stored_checks or []}
+    for check in checks:
+        if check["commit"] != accepted or not check["passed"] or check != stored.get(check["id"]):
+            raise ContractError("Reused checks must be the stored passing verification results at the accepted commit")
+    return dict(trees)

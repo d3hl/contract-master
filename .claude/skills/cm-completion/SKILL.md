@@ -54,13 +54,22 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
    different tree. This proves content correspondence, not the merge method (a rebase
    merge can pass it too); the code above fixes the method, so add no other detector
    (workflow: Phase gates step 6).
-6. Rerun every registry check ID against the `merged_commit`, not the accepted head,
-   with `run-checks TARGET WORKSPACE MERGED_COMMIT` (TARGET is the task ID or the
-   governance key) in a clean checkout at that commit, never the raw argv: it runs the
-   checks in the verification sandbox. Keep the
-   command and its output as evidence. Only these count: the task's
-   `required_checks` (`manager.py` `_checks`, called by `complete`) or the governance
-   record's `checks` snapshot (`governance.py` `confirm`). GitHub branch-protection
+6. Compare `git rev-parse <merged>^{tree}` with `git rev-parse <accepted-head>^{tree}`.
+   - **Trees equal:** do not rerun. Copy the stored verification `checks` unchanged into
+     the evidence (task: `show TASK`; governance: `review-show KEY`; both under
+     `verification.checks`, bound to the accepted head) and pass `--workspace` with a
+     checkout holding both commits to `complete` or `review-confirm`. The manager reads
+     both trees from Git itself (`evidence.py` `tree_match`) and refuses reuse when they
+     differ or a result differs from the stored one (`evidence.py` `merged_checks`).
+   - **Trees differ:** rerun every registry check ID against the `merged_commit`, not
+     the accepted head, with `run-checks TARGET WORKSPACE MERGED_COMMIT` (TARGET is the
+     task ID or the governance key) in a clean checkout at that commit, never the raw
+     argv: it runs the checks in the verification sandbox. Keep the command and its
+     output as evidence.
+
+   Only these count: the task's `required_checks` (`manager.py` `complete`) or the
+   governance record's `checks` snapshot (`governance.py` `confirm`), both checked by
+   `evidence.py` `merged_checks`. GitHub branch-protection
    status checks gate the merge (`merging.py` `_merge`). After it they are
    informational: a failing one on the merged commit is a HOLD, an absent one is N/A,
    and a pending one (any status other than `completed`, including `queued`,
@@ -100,7 +109,7 @@ An Orca `worker_done` settles one attempt; it is not product acceptance (workflo
 | 2 | Codex App approval at the accepted head | the latest approval is `d3hl-codex` (registered `merge_identity`) and its `commit_id` equals the accepted head | review JSON: login, state, `commit_id` |
 | 3 | Merger is the Codex App | `merged_by` is `d3hl-codex` (`d3hl-codex[bot]`, type `Bot`); no relay or person merged | `merge_commit_sha` and merger JSON |
 | 4 | Merged commit corresponds | `<merged>` has exactly one parent, and `git merge-tree --write-tree <merged>^ <accepted-head>` exits 0 with the same tree as `git rev-parse <merged>^{tree}` | the parent line and both tree IDs |
-| 5 | Checks on the merged commit | every registry check ID (`required_checks`, or the governance `checks` snapshot) ran against the merged commit (`commit` equals it) and passed, and no branch-protection status check on it is pending or failing | per-check id, commit, `passed`, command tail; pending or failing branch-protection checks, if any |
+| 5 | Checks on the merged commit | every registry check ID (`required_checks`, or the governance `checks` snapshot) ran against the merged commit (`commit` equals it) and passed, or the merged and accepted trees are equal and the evidence copies the stored passing verification checks, and no branch-protection status check on it is pending or failing | per-check id, commit, `passed`, command tail, or both tree IDs when reused; pending or failing branch-protection checks, if any |
 | 6 | No human veto | no human reviewer's latest non-comment review across the PR is `CHANGES_REQUESTED` (per reviewer, regardless of head or other approvals) | review list: login, type, state, `commit_id` |
 | 7 | Settlement is separate | `worker_done` is treated as Orca settlement only, never as acceptance | Orca receipt or task state |
 | 8 | Acceptance is the last action | checked after the command, never before it: `complete` or `review-confirm` with `author: claude` evidence ran only on a COMPLETE verdict; no separate Done write and no direct Linear write followed | command output and the task or record phase `done` |
@@ -113,7 +122,8 @@ Report in this order:
 - **Provider receipt:** the stored `merge_receipt` fields, then the `gh api` cross-check
   command and its `merged`, `head.sha`, `merge_commit_sha`, `merged_by`.
 - **Checklist:** the filled table, one row per rule with its evidence.
-- **Checks on the merged commit:** each check ID with commit, result and command output.
+- **Checks on the merged commit:** each check ID with commit, result and command output;
+  when reused, both tree IDs and the `checks_reused` record.
 - **Correspondence:** the parent line and both tree IDs, with their commands.
 - **Verdict:** **COMPLETE** only if rows 1-7 are each Pass or N/A; otherwise **HOLD**
   with each Fail as a finding and the escalation. A pending check alone is a HOLD

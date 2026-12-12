@@ -81,7 +81,8 @@ class CompletionSkillTests(unittest.TestCase):
         self.assert_all(
             "`required_checks`",
             "`checks` snapshot",
-            "`manager.py` `_checks`",
+            "`evidence.py` `merged_checks`",
+            "`evidence.py` `tree_match`",
             "`governance.py` `confirm`",
             "a failing one on the merged commit is a HOLD",
             "an absent one is N/A",

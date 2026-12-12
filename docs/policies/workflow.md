@@ -119,7 +119,10 @@ and planning the new revision. One active revision per issue is enforced in SQLi
    accepted head and the Codex App merger, inspects correspondence (including
    squash/rebase), reruns required checks against the merged commit, and records
    final acceptance (`author: claude`). Only then enqueue Done. A GitHub merge
-   notification alone is insufficient.
+   notification alone is insufficient. When the merged commit's tree equals the
+   accepted head's tree, the rerun is skipped: the passing verification checks at the
+   accepted head count instead. The manager compares both trees in Git itself
+   (`complete --workspace`); a tree claim in the evidence never counts.
 
 Orca task settlement and product acceptance are separate. `worker_done` settles an
 Orca attempt; it does not mark Linear Done. The coordinator checks both identities,
@@ -150,7 +153,8 @@ exact head, merge with that `sha`, and confirm read-only; it is a dry run unless
 `CHANGES_REQUESTED` vetoes and escalates; an unmergeable PR also escalates. An
 escalated record is final for automation: later heads or rebases never re-open it,
 and a person must merge or close the PR by hand. Claude runs `review-confirm` on the
-merged commit before the record is `done`. Changes to `governance_review` itself and
+merged commit before the record is `done`; as for tasks, the snapshot checks are not
+rerun when the merged tree equals the verified head's tree (`review-confirm --workspace`). Changes to `governance_review` itself and
 every registry field outside the registered `registry_fields` stay human-merged.
 
 ## Trust
