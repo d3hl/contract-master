@@ -83,7 +83,11 @@
           "config/registry.json",
           "docs/onboarding",
           "docs/knowledge",
-          "docs/operations/HANDOFF.md"
+          "docs/operations",
+          "docs/plans",
+          "README.md",
+          "tests",
+          "scripts"
         ],
         "registry_fields": [
           "allowed_scope",
