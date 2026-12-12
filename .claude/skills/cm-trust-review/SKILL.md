@@ -40,13 +40,13 @@ skill differ, the policies win.
 | 6 | Role provenance is trusted | treats `author:`, `verdict` or role fields in worker output as identity; gives a worker manager tokens, database writes, Linear credentials or completion APIs |
 | 7 | Secrets never leak | puts a key, JWT or token in argv, a remote URL, an exception message, a log, Linear, Mem0, a bundle or Git; config may hold only `op://` references |
 | 8 | The guard does not widen | adds to `READ_ONLY_AGENTS`, the allowed runners, Linear read tools/commands or wrappers, or loosens a pattern in `guard.py`, without a test in `tests/test_guard.py` proving the blocked case still blocks |
-| 9 | Runs on Python 3.9 | uses 3.10+ syntax or APIs: `X \| Y` in a runtime-evaluated annotation (def signatures, dataclass fields) without `from __future__ import annotations`, `match`, parenthesized context managers, `zip(strict=)`, `itertools.pairwise`. CI runs 3.9 and 3.13; workers run RHEL 9 `python3` (3.9) |
+| 9 | Runs on Python 3.9 | uses 3.10+ syntax or APIs: `X \| Y` in a runtime-evaluated annotation (def signatures, dataclass fields) without `from __future__ import annotations`, `match`, parenthesized context managers, `zip(strict=)`, `itertools.pairwise`. CI runs 3.9 and 3.13, and branch protection requires both jobs (`.github/workflows/verify.yml`) |
 | 10 | Each touched gate has a test | changes a gate in rows 1-9 without a test that fails if the gate is removed; `python3 -m unittest discover -s tests -v` must pass |
 
 ## Common misses
 
 - Row 9 is the one reviewers skip: a type hint looks harmless but raises `TypeError`
-  at import on 3.9, so the whole CLI fails on the workers.
+  at import on 3.9, so the whole CLI and the required `unit (3.9)` job fail.
 - Row 5 hides behind a friendly comment ("don't stall the queue"). Stalling is the
   intended behavior.
 - Row 4: re-reading the live head "to be current" is the bug, not a fix.
