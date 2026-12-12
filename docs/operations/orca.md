@@ -258,11 +258,29 @@ checks, approves and merges, and does not depend on a Codex subscription.
    It finds the D-Bus on which agy's keyring sign-in is reachable (the address
    changes when Orca serve restarts) with the quota-free `agy models` probe, runs
    `agy --sandbox` with a fixed model, and writes only the structured verdict.
-5. Outcome `verdict`: submit OUTPUT with `verify` (or `review-verify`). Outcome
-   `deferred` (five-hour quota below 10%, or a quota error): record HANDOFF and leave
-   the task in verification for the next turn; it is not a verdict, not an attempt
-   and not an escalation. A "not signed in" error: escalate to the owner, who signs in
-   with `agy` in an Orca terminal; never start a browser sign-in inside a turn.
+5. Outcome `verdict`: submit OUTPUT with `verify` (or `review-verify`). A "not signed
+   in" error: escalate to the owner, who signs in with `agy` in an Orca terminal; never
+   start a browser sign-in inside a turn. Outcome `deferred` (five-hour quota below
+   10%, or a quota error): go to step 6.
+6. Codex fallback. Run `codex-verify` only after `antigravity-verify` returned
+   `deferred` in the same turn, never for any other Antigravity failure:
+   `python3 -m contract_master codex-verify CHECKOUT PROMPT SCHEMA OUTPUT`, with the
+   same checkout and schema and the prompt filled with verifier `Codex` and author
+   `codex`. It runs Codex with a fixed model (`gpt-6-luna`, high effort) in a
+   read-only sandbox, stdin closed, and writes OUTPUT only when the structured result
+   passes the real contract with `author: codex`.
+   - `verdict`: submit OUTPUT with `verify` (or `review-verify`) and note in HANDOFF
+     that Codex verified because Antigravity deferred. It counts like any verdict: the
+     two-attempt cap, escalation and the moved-head reset are unchanged.
+   - `deferred` (a Codex usage-limit, quota or rate-limit error): record HANDOFF and
+     leave the task or record in verification for the next turn. Like an Antigravity
+     deferral, it is not a verdict, not an attempt and not an escalation.
+   - Any other error raises: stop and report it, as for an Antigravity failure.
+
+   Antigravity is tried first again on every turn; Codex is never the first choice.
+   **Not active yet:** the coordinator skips this step, and treats an Antigravity
+   `deferred` as before, until a supervised proof in
+   `docs/operations/runner-verification.md` passes. The first proof (2026-12-12) failed.
 
 After a passing verdict, `codex-merge` and `review-merge --live` run one shared routine
 (`contract_master/merging.py`): post `codex-verification`, approve the exact head,
@@ -275,9 +293,12 @@ still stops for escalation; an optional failure does not. Checks still pending a
 HANDOFF and rerun the merge next turn. A rerun skips the check and approval GitHub
 already has.
 
-Never run `agy` directly in a turn and never with `--dangerously-skip-permissions`.
+Never run `agy` or `codex exec` directly in a turn: the guard refuses both and allows
+only the two wrappers. Never use `--dangerously-skip-permissions` or Codex's bypass flag.
 One XHigh verification costs about 2-3% of the weekly Gemini quota; Ops watch and PR
-desk run on Antigravity too and share it (`agy usage` shows both limits).
+desk run on Antigravity too and share it (`agy usage` shows both limits). The Codex
+fallback shares the Codex quota with the automations still on Codex, and works only
+while the Codex subscription stays.
 
 ### DeepSeek workers on the paired `alma-worker` server
 

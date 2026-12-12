@@ -68,7 +68,8 @@ def five_hour_percent(runner, env):
     return int(match.group(1)) if match else None
 
 
-def _check_checkout(runner, checkout):
+def check_checkout(runner, checkout):
+    """Refuse a checkout under the temp directory or with local changes; shared with codex-verify."""
     resolved, temp = Path(checkout).resolve(), Path(tempfile.gettempdir()).resolve()
     if resolved == temp or temp in resolved.parents:
         raise ContractError("Verification checkout must be outside the temp directory: " + checkout)
@@ -79,7 +80,7 @@ def _check_checkout(runner, checkout):
 
 
 def run(checkout, prompt_file, schema, output, runner=subprocess.run, paths=None):
-    _check_checkout(runner, checkout)
+    check_checkout(runner, checkout)
     env = find_bus(runner, candidates() if paths is None else paths)
     remaining = five_hour_percent(runner, env)
     if remaining is not None and remaining < MIN_FIVE_HOUR_PERCENT:

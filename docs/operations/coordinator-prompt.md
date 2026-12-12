@@ -140,6 +140,7 @@ Generated from `contract_master/__main__.py`; a test fails when they drift.
 - `settle-external TASK TOKEN FILE --lease LEASE`
 - `bundle COMMIT [--destination DIR]`
 - `antigravity-verify CHECKOUT PROMPT SCHEMA OUTPUT`
+- `codex-verify CHECKOUT PROMPT SCHEMA OUTPUT`
 - `turn-start [--minutes N]`
 - `turn-renew LEASE [--minutes N]`
 - `turn-end LEASE`

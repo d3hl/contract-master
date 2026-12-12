@@ -56,21 +56,37 @@ class GuardTests(unittest.TestCase):
                         "GIT_AUTHOR_NAME=a git commit", "/usr/bin/gh pr merge 5 --squash"):
             self.assertIsNotNone(self.blocked(bash(command)), command)
         for command in ("git status", "git log --grep commit", "gh pr view 5", "echo git commit",
-                        "python3 -m contract_master codex-merge T tok", "codex exec review < /dev/null"):
+                        "python3 -m contract_master codex-merge T tok"):
             self.assertIsNone(self.blocked(bash(command)), command)
 
     def test_refusals_name_antigravity_for_verification_and_the_codex_app_for_merge(self):
         commit = self.blocked(bash("git commit -m x"))
         self.assertIn("verification to Antigravity", commit)
+        self.assertIn("codex-verify", commit)
         self.assertIn("merge to the Codex App", commit)
         merge = self.blocked(bash("gh pr merge 5 --squash"))
         self.assertIn("only the Codex App merges", merge)
         self.assertIsNone(self.blocked(bash("python3 -m contract_master antigravity-verify /srv/c p.md s.json o.json")))
 
+    def test_raw_verifier_runs_are_blocked_and_the_wrappers_allowed(self):
+        for command in ("agy --sandbox --print=x", "/home/x/.local/bin/agy models", "FOO=1 agy usage",
+                        "codex exec review < /dev/null", "timeout 60 /home/x/.local/bin/codex exec -s read-only x",
+                        "codex -m gpt-6-luna exec x", "cd /srv/c && codex exec x", "env A=1 codex --cd /srv exec x",
+                        'codex exec "Review this diff.\nRun the checks." < /dev/null'):
+            reason = self.blocked(bash(command))
+            self.assertIsNotNone(reason, command)
+            self.assertIn("antigravity-verify", reason)
+            self.assertIn("codex-verify", reason)
+        for command in ("python3 -m contract_master antigravity-verify /srv/c p.md s.json o.json",
+                        "python3 -m contract_master codex-verify /srv/c p.md s.json o.json",
+                        "codex --version", "codex login status", "grep -n agy docs/operations/orca.md",
+                        "echo codex exec"):
+            self.assertIsNone(self.blocked(bash(command)), command)
+
     def test_quoted_newlines_stay_inside_one_word(self):
-        review = 'codex exec "Review this diff.\nRun git diff and the registered checks." < /dev/null'
+        review = 'printf "Review this diff.\nRun git diff and the registered checks." > /dev/null'
         self.assertIsNone(self.blocked(bash(review)))
-        self.assertEqual(guard.segments(review)[0][:2], ["codex", "exec"])
+        self.assertEqual(guard.segments(review)[0][:2], ["printf", "Review this diff.\nRun git diff and the registered checks."])
         self.assertIsNone(self.blocked(bash("echo 'a\ngit commit'")))
         self.assertIsNotNone(self.blocked(bash("git status\ngit commit -m x")))
         self.assertIsNotNone(self.blocked(bash('echo "a\nb"\ngit push')))
