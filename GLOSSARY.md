@@ -28,19 +28,33 @@ _Avoid_: review task, PR task
 The verifier's judgement of one attempt's output commit: `pass` or `rework`.
 _Avoid_: review result, approval
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3af3f89ddc3a1cd45e80dfb8f72948a6d66988833f94f3d428f364b5c1aabae7 -->
+
 **Finding**:
-Anything the verifier reports about an attempt, with a severity of blocking or
-advisory. The v1 schema field that holds findings is still named `corrections`.
+An observation the verifier reports about an attempt. The current v1
+`corrections` field accepts only non-empty strings, and a passing verdict
+requires an empty list. D3S-202 plans to distinguish blocking and advisory findings
+and allow advisory findings on a passing verdict.
 _Avoid_: issue, comment, note
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Correction**:
 A blocking finding: work DeepSeek must do before the task can pass.
 _Avoid_: fix request, advisory correction
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b35d17ca13af5bcc799fc422d11a29185971b37783b6d82b1bab78c4dff5544a -->
+
 **Advisory finding**:
-A non-blocking finding; it is recorded in the acceptance comment and never causes
-rework.
+In the D3S-202 plan, a non-blocking finding recorded in the acceptance comment
+that does not require rework.
 _Avoid_: nit, advisory correction, suggestion
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Escalation and follow-up
 
@@ -58,11 +72,18 @@ _Avoid_: escalation
 The Linear issue whose task escalated.
 _Avoid_: original issue, failed issue
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4604682273c06f54b2b3fe666ffe2664c280c0028150f67fa3b3db7e423733c6 -->
+
 **Follow-up issue**:
-A new Linear issue the manager drafts for an escalated task, starting from that
-task's last output commit, scoped to its open corrections, at most one per escalated
-issue. It is a different issue with a different base, so it is not a counter reset.
+In the D3S-204 plan, a new Linear issue the manager would draft for an escalated
+task, starting from that task's last output commit and scoped to its open
+corrections. Each escalated issue can have at most one follow-up with its own base
+and approval, preserving the original attempt count.
 _Avoid_: retry, re-run, new revision
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## People in the loop
 
