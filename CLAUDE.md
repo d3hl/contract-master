@@ -1,7 +1,5 @@
 # Project Instructions for AI Agents
 
-This file provides instructions and context for AI coding agents working on this project.
-
 ## Claude's role here (read first)
 
 @AGENTS.md
@@ -31,8 +29,3 @@ In a chat session with a person, Claude writes Linear issues for them and labels
 `needs-approval`, adding it back whenever it edits an issue's description; only the
 person removes that label, which approves the issue (`docs/policies/workflow.md`,
 "Claude-written issues").
-
-## Build & Test
-
-Run `python3 -m unittest discover -s tests -v`. Architecture, conventions and the
-reading list are in [AGENTS.md](AGENTS.md).

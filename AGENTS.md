@@ -6,7 +6,8 @@ tests, architecture and product API contracts belong to their owning repositorie
 Read these documents explicitly before the work that needs them; links alone do not
 load context. A coordinator turn reads them by phase, as
 [the coordinator prompt](docs/operations/coordinator-prompt.md) says; Claude already
-has the two documents CLAUDE.md imports and does not read them again:
+has the documents CLAUDE.md imports (this file and the two marked "imported" below)
+and does not read them again:
 
 - [Workflow and ownership](docs/policies/workflow.md): always (imported).
 - [Portable contracts](docs/contracts/v1.md) and [schemas](contracts/v1/): before
@@ -46,10 +47,7 @@ repositories: Linear owns those. The SessionStart hook runs `bd prime`, which lo
 the command reference; run it again after compaction or when Beads context is
 missing.
 
-Quick reference: `bd ready`, `bd show <id>`, `bd create "<title>" -t bug -p <0-4>
---description "<details>"`, `bd update <id> --claim`, `bd close <id>`,
-`bd remember "<lesson>"`. Use `--json` for scripts. Beads writes commit to its
-Dolt history; do not commit, push or run `bd dolt push` unless the person asks.
+Beads writes commit to its Dolt history; do not commit, push or run `bd dolt push` unless the person asks.
 
 Do not rerun `bd setup claude` or `bd setup codex` here: they write their long
 generated blocks back into this file and CLAUDE.md. Use `bd setup <recipe> --check`
