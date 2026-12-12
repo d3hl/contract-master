@@ -134,9 +134,10 @@ rollback. The pilot moves `subscription-tracker` only.
 
 ## Rollback
 
-Point `subscription-tracker`'s `runner_config` back at `config/deepseek-runner.json`
-and set the instabox runner `enabled: false`. Fetch any outstanding output commits,
-then delete the box and revoke the instabox API key.
+Restore `subscription-tracker`'s `runner_config` to `config/deepseek-runner.json`
+and its `implementation_runner` to `deepseek-portable` to return dispatch to
+`alma-worker`. Set the instabox runner `enabled: false`. Fetch any outstanding
+output commits, then delete the box and revoke the instabox API key.
 
 ## Out of scope
 

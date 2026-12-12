@@ -334,6 +334,13 @@ rule (`--on` refused with `server_required`), so re-read the installed placement
 after every upgrade (`skills get orchestration --reference references/placement-and-remote.md`).
 `--worktree current` is not valid with `--on`.
 
+For a runner whose config names an `instabox_box`, run `instabox wake <box>` with
+the box name from that config before step 1. An idle box pauses and drops its pairing.
+Wait until `project setups --environment instabox-worker --json` answers before
+reading the project row. Use the runner's configured environment (`instabox-worker`)
+in place of `alma-worker` in the server commands below. Wake the box the same way
+before later reads, checks or result fetches on that server.
+
 1. Read the server's own project row: `project setups --environment alma-worker --json`.
    Take `repoId` from the row whose path is the target's clone under
    `/var/lib/orca-worker/repos` and whose `kind` is git. Never reuse this machine's id
@@ -349,10 +356,6 @@ after every upgrade (`skills get orchestration --reference references/placement-
    one Enter with `terminal send --environment alma-worker --terminal <handle> --enter`
    (the `terminal` field of the receipt) and never paste the prompt again. Both
    2026-12-06 probes on alma-worker started on their own (`input_accepted`).
-   For a runner whose config names an `instabox_box` (the instabox worker box), run the
-   returned `wake_argv` (`instabox wake <box>`) first and wait until `project setups
-   --environment <environment>` answers: an idle box pauses and drops its pairing. Wake
-   it the same way before every later read, check or result fetch on that server.
 4. `orchestration check --run <run> --wait`, then `worker-release --dispatch <id>`. All
    local; none take `--environment alma-worker`. `check` marks the message handled, so
    there is no separate ack.
