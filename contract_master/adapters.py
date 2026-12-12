@@ -70,6 +70,9 @@ class Orca:
         so the worker gets a new top-level worktree in the server's own checkout, named by
         `server_repo_id`: the `repoId` of that server's `project setups` row, read at start
         time. It differs from this machine's id, and a local path means nothing there.
+
+        A runner with an `instabox_box` runs on an instabox worker box that pauses when
+        idle and drops its pairing; `wake_argv` resumes it and must run before `argv`.
         """
         validate("runner", runner)
         if not runner["enabled"] or runner["mode"] != "live":
@@ -85,7 +88,9 @@ class Orca:
         spec = json.dumps({"target": task["allowed_scope"], "change": task["acceptance_criteria"],
                            "constraints": "Use only the pinned plan/context. One task writer. No Linear writes.",
                            "ownership": workspace, "task": task}, indent=2)
-        return {"spec": spec, "argv": [self.executable, "orchestration", "worker-start", "--task", orca_task_id,
+        box = runner.get("instabox_box")
+        return {"spec": spec, "wake_argv": ["instabox", "wake", box] if box else None,
+                "argv": [self.executable, "orchestration", "worker-start", "--task", orca_task_id,
                 "--run", run_id, *placement, "--agent", runner["agent"],
                 "--retry-request", request_id, "--json"]}
 

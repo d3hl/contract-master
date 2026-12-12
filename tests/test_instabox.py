@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 
@@ -62,6 +63,51 @@ class InstaboxStateTests(unittest.TestCase):
             self.assertTrue(snapshot_id.strip(), "the recipe requires a configured snapshot ID")
         self.assertNotEqual(snapshot, base)
         self.assertEqual(state["authSourceSnapshotId"], base)
+
+
+WORKER_DIR = Path(__file__).resolve().parents[1] / "scripts" / "instabox-worker"
+
+
+@unittest.skipUnless(os.name == "posix", "the worker box scripts require a POSIX shell environment")
+class InstaboxWorkerCreateTests(unittest.TestCase):
+    """create.sh must never put a Secret on the worker box (docs/plans/instabox-worker.md)."""
+
+    def create(self, **env_overrides):
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = Path(tmp)
+            record = bin_dir / "argv"
+            fake = bin_dir / "instabox"
+            fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "' + str(record) + '"\necho "{}"\n')
+            fake.chmod(0o755)
+            env = {"HOME": tmp, "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", os.defpath),
+                   "LC_ALL": "C", "INSTABOX_WORKER_ORG": "cm-workers"}
+            env.update(env_overrides)
+            env = {k: v for k, v in env.items() if v is not None}
+            result = subprocess.run(["bash", str(WORKER_DIR / "create.sh")], env=env, stdin=subprocess.DEVNULL,
+                                    capture_output=True, text=True, timeout=5)
+            argv = record.read_text().splitlines() if record.exists() else None
+            return result, argv
+
+    def test_create_refuses_secrets_and_vault_in_the_worker_org(self):
+        result, argv = self.create()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(argv[0], "create")
+        flag = lambda name: argv[argv.index(name) + 1]
+        self.assertEqual(flag("--org"), "cm-workers")
+        self.assertEqual(flag("--secrets"), "none")
+        self.assertIn("--no-vault", argv)
+        self.assertEqual(flag("--name"), "orca-cmw-worker")
+        self.assertEqual(flag("--auto-suspend"), "15m")
+        self.assertEqual((flag("--vcpus"), flag("--mem-mib")), ("4", "8192"))
+        self.assertEqual(argv.count("--secrets"), 1)
+
+    def test_create_needs_the_worker_org_and_a_worker_box_name(self):
+        for overrides in ({"INSTABOX_WORKER_ORG": None}, {"INSTABOX_WORKER_BOX": "orca-cm-workspace"},
+                          {"INSTABOX_WORKER_BOX": "orca-cmw-"}):
+            with self.subTest(overrides=overrides):
+                result, argv = self.create(**overrides)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIsNone(argv, "instabox must not be called")
 
 
 if __name__ == "__main__":

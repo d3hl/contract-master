@@ -255,6 +255,20 @@ class WorkflowTests(WorkflowFixture):
                                     server_repo_id="srv-repo", name="custom")["argv"]
         self.assertEqual(named[named.index("--name") + 1], "custom")
 
+    def test_instabox_runner_is_woken_before_the_start(self):
+        # A paused worker box drops its pairing; the coordinator wakes it before worker-start.
+        self.start()
+        envelope = self.manager.envelope(self.manager.task(self.task_id))
+        remote = dict(self.runner, mode="live", enabled=True, environment="instabox-worker")
+        orca = Orca("fixture-orca")
+        plain = orca.worker_command(envelope, "orca-task", "run", remote, "request", "/work/task-abc",
+                                    server_repo_id="srv-repo")
+        self.assertIsNone(plain["wake_argv"])
+        boxed = orca.worker_command(envelope, "orca-task", "run", dict(remote, instabox_box="orca-cmw-worker"),
+                                    "request", "/work/task-abc", server_repo_id="srv-repo")
+        self.assertEqual(boxed["wake_argv"], ["instabox", "wake", "orca-cmw-worker"])
+        self.assertEqual(boxed["argv"], plain["argv"])
+
     def test_failed_checks_cannot_pass_acceptance(self):
         self.start(); self.implement()
         bad = self.verification(); bad["checks"][0]["passed"] = False

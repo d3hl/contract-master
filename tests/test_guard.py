@@ -205,6 +205,25 @@ class GuardTests(unittest.TestCase):
         runner = json.loads((ROOT / "config/deepseek-runner.json").read_text())
         self.assertIn((runner["environment"], runner["agent"]), guard.allowed_runners())
 
+    def test_instabox_runner_ships_disabled_and_unreferenced(self):
+        runner = json.loads((ROOT / "config/instabox-runner.json").read_text())
+        self.assertEqual((runner["role"], runner["environment"], runner["agent"]),
+                         ("deepseek", "instabox-worker", "opencode2"))
+        self.assertIs(runner["enabled"], False)
+        self.assertTrue(runner["instabox_box"].startswith("orca-cmw-"))
+        self.assertNotIn(("instabox-worker", "opencode2"), guard.allowed_runners())
+
+    def test_an_enabled_instabox_runner_is_allowed_beside_the_first(self):
+        registry = json.loads((self.root / "config/registry.json").read_text())
+        registry["repositories"]["e/f"] = {"runner_config": "config/instabox.json"}
+        (self.root / "config/registry.json").write_text(json.dumps(registry))
+        (self.root / "config/instabox.json").write_text(json.dumps(
+            {"role": "deepseek", "enabled": True, "environment": "instabox-worker", "agent": "opencode2",
+             "instabox_box": "orca-cmw-worker"}))
+        for env in ("rh1-d3", "instabox-worker"):
+            self.assertIsNone(self.blocked(bash(f"orca orchestration worker-start --on {env} --agent opencode2")))
+        self.assertIsNotNone(self.blocked(bash("orca orchestration worker-start --on instabox-worker --agent claude")))
+
     def test_coordinator_prompt_names_the_configured_runner(self):
         runner = json.loads((ROOT / "config/deepseek-runner.json").read_text())
         # The core prompt names the phase file; worker-start lives in its Dispatch section.

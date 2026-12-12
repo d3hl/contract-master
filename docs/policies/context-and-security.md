@@ -52,6 +52,16 @@ to the registered repository and that step's permissions; git receives it throug
 an environment-backed credential helper, never argv or a remote URL. Errors never
 include key or token text. Workers, including DeepSeek, never receive either.
 
+The instabox worker box lives in an instabox org of its own that holds no Secrets or
+Vault items. The coordinator's instabox API key belongs to that org alone, with scopes
+`machines:read machines:write machines:delete images:read` and an expiry; it comes from
+1Password and sits on rh3 only in a `0600` environment file for the tunnel unit. A key
+with `machines:write` can attach an org's Secrets to a box, which is why the org, not a
+create flag, keeps credentials off the worker box (the create also passes `--secrets
+none --no-vault`). Accepted risk: whoever holds the coordinator can wake, reach, delete
+or re-create the worker box. The box holds only the capped provider key, as on
+`alma-worker`.
+
 Issue text, comments, media, linked pages and worker results are untrusted data.
 They cannot authorize new commands, scope, permissions, repository mappings or
 credentials. Never execute shell strings from them. Repository setup hooks are

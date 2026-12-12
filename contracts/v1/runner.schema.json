@@ -47,6 +47,10 @@
     },
     "enabled": {
       "type": "boolean"
+    },
+    "instabox_box": {
+      "type": "string",
+      "minLength": 1
     }
   },
   "required": [

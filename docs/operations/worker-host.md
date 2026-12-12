@@ -181,6 +181,47 @@ logout` (same prefix) after a contract-master probe also reports `opencode-go`.
   `systemctl --user disable --now alma-worker-tunnel`, then destroy the VM with
   pve-orchenv's lifecycle.
 
+## instabox worker box (second runner, not enabled)
+
+A second DeepSeek runner, `deepseek-instabox` (`config/instabox-runner.json`), runs on
+one long-lived instabox sandbox, the **worker box** `orca-cmw-worker`. It is committed
+`enabled: false` and no repository references it; the pilot repository is
+`subscription-tracker`. Design and steps: [the plan](../plans/instabox-worker.md) and
+[ADR 0001](../adr/0001-instabox-worker-box.md).
+
+- **Org and key.** The box lives in an instabox org that holds no Secrets or Vault
+  items. rh3 holds only that org's scoped key; see
+  [Credentials](../policies/context-and-security.md#credentials-and-untrusted-inputs).
+  `scripts/instabox-worker/create.sh` creates the box with `--secrets none --no-vault`,
+  4 vCPU / 8 GB and `--auto-suspend 15m`.
+- **Isolation.** The same bar as `alma-worker`: `orca serve` and every worker run as
+  `worker` with no sudo, no login shell, no Docker socket and `NoNewPrivileges`, with
+  read-only system paths and private networks blocked. The worker snapshot
+  (`orca-cmw-base`) is built from a template in the worker org and provisioned with
+  pve-orchenv's `worker_host` role over the build box's SSH (plan step 3); until that
+  works and a probe passes, the runner stays disabled.
+- **Wake.** An idle box pauses after 15 minutes and drops its pairing. Before the
+  context copy, `worker-start`, worker reads and the result fetch the coordinator runs
+  `instabox wake orca-cmw-worker` and waits until `project setups --environment
+  instabox-worker` answers. Nothing else wakes it.
+- **Pairing.** The rh3 user unit `instabox-worker-tunnel`
+  (`scripts/instabox-worker/instabox-worker-tunnel.service`, lingering) runs
+  `tunnel.sh`, which refreshes the box's 24-hour SSH certificate and forwards
+  `127.0.0.1:6794` to the box's `127.0.0.1:6792` over `ssh.instabox.sh:2222`. The
+  pairing code's endpoint is rewritten to `ws://127.0.0.1:6794` before `orca
+  environment add --name instabox-worker`, as for `alma-worker`.
+- **Context and results.** As on `alma-worker`: pinned context is copied in read-only
+  for `worker` and checked by digest, and the output commit is fetched only by its full
+  SHA over the box's SSH. The box never pushes; `open-pr` does.
+- **Re-create on demand.** No scheduled rebuild. When needed (a failed probe check,
+  suspicion, a snapshot refresh) a person drains the box (no active Dispatch, every
+  output commit fetched), deletes it, runs `create.sh`, re-pairs and re-registers the
+  pilot repository, and probes again.
+- **Remove.** Point the pilot repository back at `config/deepseek-runner.json`, fetch
+  outstanding output commits, `orca environment rm --environment instabox-worker`,
+  `systemctl --user disable --now instabox-worker-tunnel`, delete the box and revoke
+  the key.
+
 ## Previous host: rh1-d3 (rollback)
 
 From 2026-11-03 to 2026-12-06, workers ran as Linux user `d3` on NTNSG-RH1 (RHEL 9.8),
