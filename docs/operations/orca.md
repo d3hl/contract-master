@@ -327,7 +327,7 @@ paired as the rollback until RH1 is released.
 
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:e6f9d82beb41809af64ce8317ebfbb77272d188c7f256045adcce580047c3099 -->
+<!-- coderabbit-ai-generated-section:v1:4af80a71b0b82f4f625804ea62159300ee3f8c925d2bbe4482eb8bf02af1ffaf -->
 
 **Route (Orca 1.4.274 and later): place the worker with `--on <environment>`.** The Run,
 Task and mailbox stay on the coordinator's own Orca; only the worker lives on the server,
@@ -341,7 +341,8 @@ after every upgrade (`skills get orchestration --reference references/placement-
 Use the runner's configured `environment` below. If its config names an
 `instabox_box`, run `instabox wake <box>` with the box name from that config before
 step 1. An idle box pauses and drops its pairing. Wait until
-`project setups --environment <environment>` answers before reading the project row.
+`project setups --environment <environment> --json` answers before reading the project
+row. For the Instabox runner, use `instabox-worker` as the environment.
 Wake it the same way before every later read, check or result fetch on that server.
 
 1. Read the server's own project row: `project setups --environment <environment> --json`.

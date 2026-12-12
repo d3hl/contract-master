@@ -64,7 +64,7 @@ dispatch with the same attempt and a new request ID.
 
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:9c5bbbc360acb20ba25e51f8c41d7cf37369ff9050516c5f6d66ec2ac9176bfe -->
+<!-- coderabbit-ai-generated-section:v1:704f3ec3e3fe35905c5b4e1d8f12d819410a21d5a28c5ce43aef5af4e9db38f6 -->
 
 Dispatch verified DeepSeek runners through Orca only. The runner's `environment`
 names the paired worker server: start its worker with `--on <environment>` (Orca
@@ -75,7 +75,8 @@ digest directory and bundle to group `worker` with modes `0750` and `0440`, and 
 worker read access without write access before dispatch, following the worker host
 doc's context-transfer procedure.
 
-For the `deepseek-portable` runner, the configured route is `--on alma-worker`.
+For example, `config/deepseek-runner.json` configures `deepseek-portable` to use
+`--on alma-worker`.
 A runner whose config names an `instabox_box` uses `--on instabox-worker`. The box
 pauses when idle: run `instabox wake <box>` before the context copy, `worker-start`,
 worker reads and the result fetch, and wait until the pairing answers.

@@ -219,13 +219,13 @@ one long-lived instabox sandbox, the **worker box** `orca-cmw-worker`. It is com
   pilot repository, and probes again.
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:fbccffe10ac2ac44c8fc5148bcfeb663ca4bd927b5becd7f08f66ec16552166c -->
+<!-- coderabbit-ai-generated-section:v1:e6bcf1b4ccd474f8dda4ab66948a4d557cf2972089fbb7f38fdc78a7df5acd8e -->
 
 - **Remove.** Pause dispatch and wait until no active dispatches remain on the box.
-  Fetch outstanding output commits. Restore the pilot repository's `runner_config` to
-  `config/deepseek-runner.json` and its `implementation_runner` to `deepseek-portable`.
-  Run `orca environment rm --environment instabox-worker` and
-  `systemctl --user disable --now instabox-worker-tunnel`, then delete the box and
+  Restore the pilot repository's `runner_config` to `config/deepseek-runner.json`
+  and its `implementation_runner` to `deepseek-portable`. Fetch all outstanding
+  output commits, then run `orca environment rm --environment instabox-worker`
+  and `systemctl --user disable --now instabox-worker-tunnel`. Delete the box and
   revoke the key.
 
 <!-- /coderabbit-ai-generated:v1 -->
