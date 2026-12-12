@@ -62,17 +62,25 @@ attempt and moves the task to `implementing`. If that happened and no worker sta
 Orca receipt, no output commit), `prepare-dispatch --live` replaces the simulated
 dispatch with the same attempt and a new request ID.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9c5bbbc360acb20ba25e51f8c41d7cf37369ff9050516c5f6d66ec2ac9176bfe -->
+
 Dispatch verified DeepSeek runners through Orca only. The runner's `environment`
-(`alma-worker`, user `worker` on the AlmaLinux worker VM) names the paired worker
-server: start its worker with `--on alma-worker` (Orca refuses `--environment` on
-`worker-start`), a new top-level worktree and `--repo id:<repoId>` read from that
-server's `project setups` row, as in the Orca coordination doc. Copy pinned context in
-as `courier` to `/srv/orca-context`, set the digest directory and bundle to group
-`worker` with modes `0750` and `0440`, and verify worker read access without write
-access before dispatch, following the worker host doc's context-transfer procedure.
-A runner whose config names an `instabox_box` runs on the instabox worker box, which
+names the paired worker server: start its worker with `--on <environment>` (Orca
+refuses `--environment` on `worker-start`), a new top-level worktree and
+`--repo id:<repoId>` read from that server's `project setups` row, as in the Orca
+coordination doc. Copy pinned context in as `courier` to `/srv/orca-context`, set the
+digest directory and bundle to group `worker` with modes `0750` and `0440`, and verify
+worker read access without write access before dispatch, following the worker host
+doc's context-transfer procedure.
+
+For the `deepseek-portable` runner, the configured route is `--on alma-worker`.
+A runner whose config names an `instabox_box` uses `--on instabox-worker`. The box
 pauses when idle: run `instabox wake <box>` before the context copy, `worker-start`,
 worker reads and the result fetch, and wait until the pairing answers.
+
+<!-- /coderabbit-ai-generated:v1 -->
 Then collect an output commit only by its full SHA as `courier`, never by branch name,
 as in the worker host doc. The Run, Task, check, ack and release stay on this Orca,
 with no `--environment` and no server mailbox terminal. If a start is refused, report

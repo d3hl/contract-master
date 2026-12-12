@@ -325,7 +325,11 @@ context in to `/srv/orca-context` and collects output commits by full SHA, both 
 `courier` (exact commands in the worker host doc). The previous host `rh1-d3` stays
 paired as the rollback until RH1 is released.
 
-**Route (Orca 1.4.274 and later): place the worker with `--on alma-worker`.** The Run,
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e6f9d82beb41809af64ce8317ebfbb77272d188c7f256045adcce580047c3099 -->
+
+**Route (Orca 1.4.274 and later): place the worker with `--on <environment>`.** The Run,
 Task and mailbox stay on the coordinator's own Orca; only the worker lives on the server,
 and it is addressed by Dispatch id, never by a terminal handle. Installed 1.4.274 refuses
 `worker-start --environment <server>` before launch with `agent_server_route_refused`
@@ -334,7 +338,13 @@ rule (`--on` refused with `server_required`), so re-read the installed placement
 after every upgrade (`skills get orchestration --reference references/placement-and-remote.md`).
 `--worktree current` is not valid with `--on`.
 
-1. Read the server's own project row: `project setups --environment alma-worker --json`.
+Use the runner's configured `environment` below. If its config names an
+`instabox_box`, run `instabox wake <box>` with the box name from that config before
+step 1. An idle box pauses and drops its pairing. Wait until
+`project setups --environment <environment>` answers before reading the project row.
+Wake it the same way before every later read, check or result fetch on that server.
+
+1. Read the server's own project row: `project setups --environment <environment> --json`.
    Take `repoId` from the row whose path is the target's clone under
    `/var/lib/orca-worker/repos` and whose `kind` is git. Never reuse this machine's id
    (the registry's `orca_repo_id`).
@@ -342,20 +352,18 @@ after every upgrade (`skills get orchestration --reference references/placement-
    then `task-create --run <run> --spec ... --retry-request ...`. No `--environment`,
    no `--from`, no server mailbox terminal.
 3. `worker_command(..., server_repo_id=<repoId>)` returns `worker-start --task ... --run ...
-   --on alma-worker --worktree new-top-level --repo id:<repoId> --name <task> --setup skip
+   --on <environment> --worktree new-top-level --repo id:<repoId> --name <task> --setup skip
    --agent opencode2 --retry-request ... --json`. Then read the worker with
    `orchestration worker-read --dispatch <id>`. On older routes OpenCode sometimes showed
    the prompt pasted but unsubmitted (D3S-115, the 2026-11-26 probe): if so, send exactly
-   one Enter with `terminal send --environment alma-worker --terminal <handle> --enter`
+   one Enter with `terminal send --environment <environment> --terminal <handle> --enter`
    (the `terminal` field of the receipt) and never paste the prompt again. Both
    2026-12-06 probes on alma-worker started on their own (`input_accepted`).
-   For a runner whose config names an `instabox_box` (the instabox worker box), run the
-   returned `wake_argv` (`instabox wake <box>`) first and wait until `project setups
-   --environment <environment>` answers: an idle box pauses and drops its pairing. Wake
-   it the same way before every later read, check or result fetch on that server.
 4. `orchestration check --run <run> --wait`, then `worker-release --dispatch <id>`. All
-   local; none take `--environment alma-worker`. `check` marks the message handled, so
+   local; none take `--environment`. `check` marks the message handled, so
    there is no separate ack.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Proven on 2026-12-06 by the alma-worker probe (Run `run_a714d9b78dfa`, Task
 `task_490fce2f499c`, Dispatch `ctx_05bbeaea27f2`;
