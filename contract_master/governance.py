@@ -262,6 +262,18 @@ class Governance:
         return None, changes
 
     def _observe_escalated(self, db, record, pull, base_sha):
+        if pull.get("state") == "closed":
+            # The person merged or closed the escalated PR: record that once so
+            # review-scan stops reading it, and leave head and base as they were.
+            if not record.get("closed_at"):
+                merged = bool(pull.get("merged") or pull.get("merged_at"))
+                record["closed_at"] = self.clock()
+                record["closed_state"] = "merged" if merged else "closed"
+                self._save(db, record)
+            return
+        if record.get("closed_at"):
+            record["closed_at"] = record["closed_state"] = None
+            self._save(db, record)
         head = (pull.get("head") or {}).get("sha")
         history = list(record.get("history") or [])
         if not history or history[-1].get("head_sha") != head:
