@@ -32,5 +32,7 @@ Public names and signatures stay.
 
 ## Not in this change
 
-The rule "one history entry per head" is still in both `_new_record` and `_observe_escalated`. They
-treat a moved base differently, so joining them needs a decision by the owner.
+The rule "one history entry per head" is still in both `_new_record` and `_observe_escalated`. The
+history entries match, but the record's own fields do not: `_new_record` rebuilds them all, while
+`_observe_escalated` updates `base_sha` only when the base alone moved. Joining them needs a decision
+by the owner.

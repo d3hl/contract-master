@@ -597,9 +597,9 @@ class Governance:
 
     @contextmanager
     def _edit(self, key, head):
-        """Change the record of one verified `head`: saved when the block ends, dropped when it raises.
+        """Change the record at the expected `head`: saved when the block ends, dropped when it raises.
 
-        Merge steps, resets, withdrawals and the receipt all go through here, so none can touch a record
+        Merge steps, resets, `withdraw` and the receipt all go through here, so none can touch a record
         whose head has moved. A new write bound to a head belongs here too."""
         with self.store.transaction() as db:
             record = self._load(db, key)
