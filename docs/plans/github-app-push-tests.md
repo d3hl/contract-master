@@ -10,7 +10,7 @@ Manual manager change (`docs/policies/skills.md`, "Manual manager changes"). Tra
 `RepoApp.push` pushes a task's commit as the PR App. It refuses every branch outside `task/` and reports a
 failed push. Both work, but no test failed when either check was removed: the old test for `main` accepted
 any `ContractError`, and a failed push raises a `ProviderError`, which is one. Without the branch rule, that
-test would have started a real `git push` to GitHub and still passed.
+test would have started a real `git push`, which fails because `/tmp` is no repository, and still passed.
 
 ## Design
 
