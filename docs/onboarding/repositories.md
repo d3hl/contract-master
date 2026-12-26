@@ -135,6 +135,15 @@ task adds offline tests there; this scope change adds none. `lint` runs `ansible
 2026-12-24 for the OpenBot VM (D3S-323): `ansible/openbot.yml`, the planned playbook to
 provision, start, destroy and configure that VM, under the same operator-only rule.
 
+The OpenBot host reads the private `d3-corp/openbot-handoff-vault` repository with a
+read-only deploy key kept at `/etc/openbot-handoff-vault/deploy_key` (public half in
+`deploy_key.pub`, group `openbotd`). Port 22 to github.com is blocked from that host, so
+SSH goes through `ssh.github.com` on port 443, and the host key must match GitHub's
+published ED25519 fingerprint `SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`. The
+HTTPS check the host can run does not prove this access: `gh` credentials in its
+`~/.gitconfig` answer that check. `ansible/openbot.yml` does not yet set this up; the host
+configuration is a separate change, not part of this docs entry.
+
 `d3hl/subscription-tracker` (registered 2026-11-29) is the owner's local, single-user
 subscription tracker (TypeScript, Hono, `better-sqlite3`, Vitest). It was onboarded with
 no code: its first commit holds only the approved design, the 6-task implementation plan
