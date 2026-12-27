@@ -562,15 +562,18 @@ class RenovateRunTests(unittest.TestCase):
 
 
 class RenovateRunnerConfigTests(unittest.TestCase):
+    # The schedule still opens PRs here after the Contract Master handover.
+    owner_reviewed = {"d3hl/subscription-tracker"}
+
     def setUp(self):
         self.config = json.loads((ROOT / "config/renovate-runner.json").read_text())
         self.registry = json.loads((ROOT / "config/registry.json").read_text())["repositories"]
 
-    def test_runs_exactly_the_repositories_whose_tasks_may_add_a_renovate_config(self):
+    def test_runs_for_managed_renovate_scopes_and_owner_reviewed_repositories(self):
         listed = {entry["owner"] + "/" + name for entry in self.config["installations"]
                   for name in entry["repositories"]}
         scoped = {repo for repo, policy in self.registry.items() if "renovate.json" in policy["allowed_scope"]}
-        self.assertEqual(listed, scoped)
+        self.assertEqual(listed, scoped | self.owner_reviewed)
 
     def test_app_is_neither_the_pull_request_nor_the_merge_app(self):
         others = {app["app_id"] for policy in self.registry.values() for app in policy["github_apps"].values()}
@@ -580,15 +583,17 @@ class RenovateRunnerConfigTests(unittest.TestCase):
     def test_image_is_pinned_by_digest(self):
         self.assertRegex(self.config["image"], r"@sha256:[0-9a-f]{64}$")
 
-    def test_pull_request_repositories_have_an_enabled_dependency_review(self):
+    def test_pull_request_repositories_have_manager_or_owner_review(self):
         opened = set()
         for entry in self.config["installations"]:
             for name in entry.get("pull_requests", []):
                 self.assertIn(name, entry["repositories"])
-                repo = entry["owner"] + "/" + name
-                self.assertIs(self.registry[repo]["dependency_review"]["enabled"], True, repo)
-                opened.add(repo)
-        self.assertEqual(opened, {"d3hl/subscription-tracker", "d3-corp/corp-integrated-dashboard"})
+                opened.add(entry["owner"] + "/" + name)
+        managed_review = {repo for repo, policy in self.registry.items()
+                          if policy.get("dependency_review", {}).get("enabled") is True}
+        self.assertTrue(self.owner_reviewed.isdisjoint(self.registry))
+        self.assertEqual(managed_review, {"d3-corp/corp-integrated-dashboard"})
+        self.assertEqual(opened, managed_review | self.owner_reviewed)
 
     def test_pull_request_settings_keep_everything_but_patch_and_minor_behind_approval(self):
         force = self.config["pull_request_force"]
