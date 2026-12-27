@@ -92,3 +92,16 @@ status flag was not treated as authoritative proof of browser unavailability.
 
 Other API clients, manual users and external agents are outside this settings-only
 audit. GitHub auto-merge was observed disabled separately.
+
+
+## Subscription Tracker pilot handover
+
+The D3S-409 deregistration change takes effect when the owner merges it during
+[D3S-411](https://linear.app/d3space/issue/D3S-411). Subscription Tracker then
+leaves Contract Master intake, verification and dependency review. The remaining
+registrations retain their Gate 5 ownership and completion rules. The weekly
+Renovate runner keeps opening Subscription Tracker dependency PRs for owner review.
+
+The later manual Factory loop (D3S-413) owns testing any D3S team-wide Linear
+completion setting change, including proving that Contract Master's
+`Related to D3S-123` convention remains status-neutral.

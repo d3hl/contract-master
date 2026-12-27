@@ -121,19 +121,17 @@ class PolicyTests(DependencyFixture):
     def test_doctor_reports_a_broken_block(self):
         registry = json.loads((ROOT / "config/registry.json").read_text())
         self.assertEqual([b for b in readiness.report(registry)["blockers"] if "ependency" in b], [])
-        registry["repositories"]["d3hl/subscription-tracker"]["dependency_review"]["checks"] = ["nope"]
+        registry["repositories"]["d3-corp/corp-integrated-dashboard"]["dependency_review"]["checks"] = ["nope"]
         self.assertTrue(any("nope" in blocker for blocker in readiness.report(registry)["blockers"]))
 
-    def test_rollout_covers_subscription_tracker_and_corp_integrated_dashboard(self):
+    def test_dependency_review_remains_enabled_for_corp_integrated_dashboard(self):
         repos = json.loads((ROOT / "config/registry.json").read_text())["repositories"]
         self.assertEqual([name for name, repo in repos.items() if "dependency_review" in repo],
-                         ["d3-corp/corp-integrated-dashboard", "d3hl/subscription-tracker"])
-        for repo, checks in (("d3hl/subscription-tracker", ["test", "typecheck"]),
-                             ("d3-corp/corp-integrated-dashboard", ["build", "typecheck"])):
-            block = repos[repo]["dependency_review"]
-            self.assertEqual(block["authors"], [{"login": "d3hl-renovate[bot]", "type": "Bot"}])
-            self.assertEqual(sorted(block["allowed_paths"]), ["package-lock.json", "package.json"])
-            self.assertEqual(sorted(block["checks"]), checks)
+                         ["d3-corp/corp-integrated-dashboard"])
+        block = repos["d3-corp/corp-integrated-dashboard"]["dependency_review"]
+        self.assertEqual(block["authors"], [{"login": "d3hl-renovate[bot]", "type": "Bot"}])
+        self.assertEqual(sorted(block["allowed_paths"]), ["package-lock.json", "package.json"])
+        self.assertEqual(sorted(block["checks"]), ["build", "typecheck"])
 
 
 class LifecycleTests(DependencyFixture):

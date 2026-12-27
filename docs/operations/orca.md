@@ -353,13 +353,15 @@ that whole organization (422) and the report says so.
 
 ### Merging Renovate's pull requests
 
-Repositories with an enabled `dependency_review` block (`subscription-tracker` and
-`corp-integrated-dashboard`) merge Renovate's PRs through the `review-*` steps
+`corp-integrated-dashboard` has an enabled `dependency_review` block and merges
+Renovate's PRs through the `review-*` steps
 ([workflow](../policies/workflow.md#dependency-prs), D3S-191). Only the runner's
 `pull_requests` repositories get such PRs, and only the weekly patch/minor group. The automation
 has run `--live --pull-requests` since 2026-12-19. The first PR (subscription-tracker #23) merged
 that day through the `review-*` steps, and its record is `done`; subscription-tracker #25 merged
-on 2026-12-21. `corp-integrated-dashboard` was enabled at the owner's request on 2026-12-21.
+on 2026-12-21. After the D3S-411 cutover, the owner merges Subscription Tracker
+Renovate PRs after its GitHub Actions check passes. The weekly runner still opens them.
+`corp-integrated-dashboard` was enabled at the owner's request on 2026-12-21.
 
 ## Durable authority
 
