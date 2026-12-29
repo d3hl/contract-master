@@ -192,8 +192,8 @@ logout` (same prefix) after a contract-master probe also reports `opencode-go`.
 
 A second DeepSeek runner, `deepseek-instabox` (`config/instabox-runner.json`), runs on
 one long-lived instabox sandbox, the **worker box** `orca-cmw-worker`. It is committed
-`enabled: false` and no repository references it; the pilot repository is
-`subscription-tracker`. Design and steps: [the plan](../plans/instabox-worker.md) and
+`enabled: false` and no repository references it. Subscription Tracker was the
+original pilot candidate. Design and steps: [the plan](../plans/instabox-worker.md) and
 [ADR 0001](../adr/0001-instabox-worker-box.md).
 
 - **Org and key.** The box lives in an instabox org that holds no Secrets or Vault

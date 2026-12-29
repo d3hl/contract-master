@@ -47,7 +47,7 @@ IDs. A repository registers one of the two blocks, never both
 Each repository names its DeepSeek runner with `runner_config` and the runner's `id` as
 `implementation_runner`; both must change together. `config/deepseek-runner.json`
 (`alma-worker`) is the default. `config/instabox-runner.json` (the instabox worker box)
-is not enabled yet; its pilot repository is `subscription-tracker`
+is not enabled yet. Its original pilot candidate was `subscription-tracker`
 ([plan](../plans/instabox-worker.md)).
 
 ## Repository labels
@@ -68,7 +68,7 @@ repository. Other labels are ignored. Each label belongs to one repository
 `d3hl/contract-master`, accept issues without a `repo:` label.
 
 Registered repositories (D3S-109, 2026-10-30; corp-integrated-dashboard 2026-11-01;
-pve-orchenv 2026-11-07; subscription-tracker 2026-11-29):
+pve-orchenv 2026-11-07):
 
 | Repository | Linear project | Label | Allowed scope | Checks |
 |---|---|---|---|---|
@@ -77,7 +77,6 @@ pve-orchenv 2026-11-07; subscription-tracker 2026-11-29):
 | `d3-corp/action1-dashboard` | Action1 Dashboard | `repo:action1-dashboard` | `README.md`, `VALIDATION.md`, `CLOUDFLARE.md`, `features.md`, `dashboard/README.md`, `docs`, `package.json`, `package-lock.json`, `src`, `test` | `test` |
 | `d3-corp/corp-integrated-dashboard` | Corp Integrated Dashboard | `repo:corp-integrated-dashboard` | `README.md`, `docs`, `src`, `server`, `package.json`, `package-lock.json`, `mcp-app.html`, `vite.mcp.config.ts` | `typecheck`, `build` |
 | `d3hl/pve-orchenv` | PVE Orchestration Env | `repo:pve-orchenv` | `docs`, `build/README.md`, `bootserver/answer/answer`, `bootserver/answer/tests`, `ansible/roles`, `ansible/tasks`, `ansible/tests`, `ansible/{site,e2e_up,e2e_down,e2e_vars,worker,openbot}.yml` | `test`, `lint` |
-| `d3hl/subscription-tracker` | Subscription Tracker | `repo:subscription-tracker` | `src`, `tests`, `package.json`, `package-lock.json`, `tsconfig.json`, `vitest.config.ts`, `.gitignore`, `README.md` | `test`, `typecheck` |
 
 Use `repo:cf-mcp-gw` for Cloudflare setup and workflow tasks,
 `repo:action1-dashboard` for Action1 tasks, including the Action1 dashboard, and
@@ -144,23 +143,22 @@ HTTPS check the host can run does not prove this access: `gh` credentials in its
 `~/.gitconfig` answer that check. `ansible/openbot.yml` does not yet set this up; the host
 configuration is a separate change, not part of this docs entry.
 
-`d3hl/subscription-tracker` (registered 2026-11-29) is the owner's local, single-user
-subscription tracker (TypeScript, Hono, `better-sqlite3`, Vitest). It was onboarded with
-no code: its first commit holds only the approved design, the 6-task implementation plan
-and `AGENTS.md`, so its checks were first proven on the runner probe's output. They
-passed again on `main` after the first product task, D3S-139, merged as `dc2d141`. Each plan task becomes one Linear
-issue, blocked by the previous one; an issue gets its `contract-master` block (with a real
-base commit) only once its predecessor is merged. Use `repo:subscription-tracker`. Both
-checks copy the working tree (without `.git`, `node_modules`, `dist`) into a temporary
-directory and run `npm ci --ignore-scripts` there, so the checkout stays clean;
-`better-sqlite3` ships a prebuilt linux-x64 binary, so no install script is needed. They
-need Node.js 22 or newer and registry.npmjs.org, no credentials. The plan's `notify-send`
-check and service smoke test need the owner's desktop session: they are manual acceptance
-steps for the owner, never claimed by a worker. `AGENTS.md`, `docs` and CI stay out of
-scope. It uses the `d3hl` App installations. It is on phase B since 2026-11-29, after
-its first `codex-merge` (subscription-tracker PR #1): `main` requires
-`codex-verification` from App 5511451, only `d3hl-codex` may push, and admins cannot
-bypass. The phase A settings are saved under `.state/branch-protection/` for rollback.
+### Former registration: Subscription Tracker
+
+Contract Master registered `d3hl/subscription-tracker` on 2026-11-29 and
+deregistered it in the D3S-411 cutover. The first commit held the approved design,
+the six-task plan and `AGENTS.md`. Its `test` and `typecheck` checks passed on the
+runner probe and again after D3S-139 merged as `dc2d141`. The checks used a temporary
+checkout and `npm ci --ignore-scripts` with a prebuilt linux-x64 SQLite binary.
+Desktop notifications and service smoke checks were owner acceptance steps.
+
+The integration used `repo:subscription-tracker` and the `d3hl` App installations.
+Phase B was applied on 2026-11-29 after its first `codex-merge` (PR #1). At that point
+`main` required `codex-verification` from App 5511451, only `d3hl-codex` could push,
+and admins could not bypass. The phase A settings were saved under
+`.state/branch-protection/`.
+
+### Manager bootstrap registration
 
 The bootstrap registration is the manager itself for a narrow docs-only pilot.
 Ordinary product tasks should target other registered repositories. The current
