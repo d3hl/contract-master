@@ -26,7 +26,7 @@ it must fetch current issues and call the same manager, not create another sched
 No webhook server, cron daemon or autonomous harness poller is installed here.
 
 `python3 -m contract_master reconcile --lease <lease>` is a one-shot read/triage pass. It uses
-`linear list-issues --project UUID --workspace UUID` and full issue reads, pages
+`linear list-issues --project UUID --workspace UUID` and full issue reads, four at a time, pages
 listings, rejects partial/capped required context and revisits stored waiting
 snapshots. It enqueues comments locally; `flush-one` (or `flush` to drain until
 `empty`, `offline`, or `uncertain`) is the separate serialized writer, and
@@ -83,10 +83,10 @@ and ends the lease. `preflight` exits 3 only when nothing is open, queued, retri
 pending in the outbox (an `ineligible` governance record, such as an `owner-merge`
 PR, is not work); the precheck then skips the tick, and because a skip is not
 `completed` the next tick checks again. Any other exit, including a crash, starts the
-turn. Reconcile alone takes 7 to 8 minutes (preflight took 447 s on 2026-12-13), so the
-precheck timeout is 600 s (Orca allows at most 600 s). A precheck that times out skips the
-tick, which Sweepie reports as a missed coordinator run; the fix is a faster
-reconcile (Beads `contract-master-cu9`). A turn,
+turn. Reconcile is the slow step: 158 s for 150 issues on 2026-12-30, and about 1 s more for
+each new issue ([plan](../plans/faster-reconcile.md)). The precheck timeout is 600 s
+(Orca allows at most 600 s). A precheck that times out skips the tick, which Sweepie reports
+as a missed coordinator run. A turn,
 scheduled or manual ("Run now" skips the precheck), starts with `turn-claim`, then
 `preflight --hold` when nothing was claimed, and stops at once when it is idle.
 

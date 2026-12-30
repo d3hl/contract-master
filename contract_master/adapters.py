@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from .contracts import ContractError, ProviderError, digest, validate
 from .manager import APPROVAL_LABEL, LABEL_PREFIX, MANUAL_LABEL, OPS_LABEL, validate_registered_issue
 from .outbox import BeforeSendError, Outbox, RefusedBeforeWrite
@@ -223,6 +224,31 @@ def validate_issue(registry, full):
             "dependencies": snapshot["dependencies"], "warnings": warnings}
 
 
+# Six reads at once were no faster than four (docs/plans/faster-reconcile.md).
+ISSUE_READERS = 4
+
+
+class IssueReads:
+    """The full issue reads of one pass: ISSUE_READERS at a time, each issue read once."""
+
+    def __init__(self, orca, workspace, pool):
+        self.orca, self.workspace, self.pool = orca, workspace, pool
+        self.started = {}
+
+    def start(self, identifier):
+        if identifier not in self.started:
+            self.started[identifier] = self.pool.submit(self.orca.issue, identifier, self.workspace)
+
+    def get(self, identifier):
+        self.start(identifier)
+        try:
+            return self.started[identifier].result()
+        except ProviderError:
+            # Forget the failure, so the next issue that needs this one reads it again.
+            del self.started[identifier]
+            raise
+
+
 class Intake:
     def __init__(self, manager, orca, workspace):
         self.manager, self.orca, self.workspace = manager, orca, workspace
@@ -232,21 +258,31 @@ class Intake:
         projects = {p for r in self.manager.registry["repositories"].values() for p in r["linear_projects"]}
         outcomes = []
         failed_refreshes = set()
-        for project in sorted(projects):
-            # A failed listing still aborts the pass: without it the project cannot be enumerated.
-            for summary in self.orca.project_issues(project, self.workspace):
-                try:
-                    outcomes.append(self._triage(summary))
-                except ProviderError as exc:
-                    failed_refreshes.add(summary["id"])
-                    # A failed read says nothing about the issue: no comment, no fencing. The next pass retries.
-                    outcomes.append({"queued": False, "issue": summary.get("identifier"),
-                                     "reason": "Provider read failed: " + str(exc), "retry": True})
+        pool = ThreadPoolExecutor(ISSUE_READERS)
+        try:
+            reads = IssueReads(self.orca, self.workspace, pool)
+            for project in sorted(projects):
+                # A failed listing still aborts the pass: without it the project cannot be enumerated.
+                summaries = list(self.orca.project_issues(project, self.workspace))
+                for summary in summaries:
+                    reads.start(summary["identifier"])
+                # Only the reads overlap. Triage writes to the manager one issue at a time, in listing order.
+                for summary in summaries:
+                    try:
+                        outcomes.append(self._triage(summary, reads))
+                    except ProviderError as exc:
+                        failed_refreshes.add(summary["id"])
+                        # A failed read says nothing about the issue: no comment, no fencing. The next pass retries.
+                        outcomes.append({"queued": False, "issue": summary.get("identifier"),
+                                         "reason": "Provider read failed: " + str(exc), "retry": True})
+        finally:
+            # A pass that stops early must not go on reading the rest of the project.
+            pool.shutdown(cancel_futures=True)
         outcomes.extend(self.manager.reconsider(exclude=failed_refreshes))
         return outcomes
 
-    def _triage(self, summary):
-        full = self.orca.issue(summary["identifier"], self.workspace)
+    def _triage(self, summary, reads):
+        full = reads.get(summary["identifier"])
         state = full["issue"]["state"]["type"]
         self.manager.dependency(summary["id"], provider_status(state), full["issue"]["updatedAt"])
         skipped = skip_reason(full)
@@ -260,7 +296,7 @@ class Intake:
             for dep in snapshot["dependencies"]:
                 if not references.get(dep):
                     raise ContractError("Dependency identifier missing from provider context")
-                dependency = self.orca.issue(references[dep], self.workspace)["issue"]
+                dependency = reads.get(references[dep])["issue"]
                 self.manager.dependency(dep, provider_status(dependency["state"]["type"]), dependency["updatedAt"])
             return self.manager.intake(snapshot)
         except ProviderError:
