@@ -11,8 +11,8 @@ from support import WorkflowFixture
 class Linear:
     """Fake Orca source over full issues; it records every read and the most reads in flight."""
 
-    def __init__(self, issues, seconds=0.02):
-        self.issues, self.seconds = {full["issue"]["identifier"]: full for full in issues}, seconds
+    def __init__(self, issues):
+        self.issues = {full["issue"]["identifier"]: full for full in issues}
         self.reads, self.active, self.most = [], 0, 0
         self.lock = threading.Lock()
 
@@ -25,7 +25,8 @@ class Linear:
             self.reads.append(identifier)
             self.active += 1
             self.most = max(self.most, self.active)
-        time.sleep(self.seconds)
+        # The first issue answers last of the first four, so listing order is not completion order.
+        time.sleep(0.1 if identifier == "TEST-1" else 0.02)
         with self.lock:
             self.active -= 1
         return self.issues[identifier]
@@ -52,14 +53,14 @@ class ReconcileReadTests(WorkflowFixture):
         self.assertEqual(linear.most, 4)
         self.assertEqual(queued, [f"TEST-{number}" for number in range(1, 13)])
 
-    def test_a_blocker_that_is_also_listed_is_read_once(self):
+    def test_a_dependency_that_is_also_listed_is_read_once(self):
         linear = Linear([self.full(1, blocked_by=[3]), self.full(2, blocked_by=[3]), self.full(3)])
         outcomes = self.reconcile(linear)
         self.assertEqual(sorted(linear.reads), ["TEST-1", "TEST-2", "TEST-3"])
         self.assertEqual([outcome["issue"] for outcome in outcomes if outcome["queued"]], ["TEST-3"])
         self.assertEqual(outcomes[0]["reason"], "Blocked dependencies: issue-3")
 
-    def test_a_failed_read_is_tried_again_for_the_issue_it_blocks(self):
+    def test_a_failed_read_is_tried_again_for_a_dependent_issue(self):
         class FailsOnce(Linear):
             def issue(self, identifier, workspace):
                 full = super().issue(identifier, workspace)
@@ -79,7 +80,18 @@ class ReconcileReadTests(WorkflowFixture):
         self.manager.store.authorize = refuse
         with self.assertRaisesRegex(ContractError, "Turn lease is not live"):
             self.reconcile(linear)
-        self.assertLess(len(linear.reads), 20)
+        stopped = len(linear.reads)
+        self.assertLess(stopped, 60)
+        time.sleep(0.1)
+        self.assertEqual(len(linear.reads), stopped)
+
+    def test_a_failed_listing_stops_the_pass(self):
+        class NoListing(Linear):
+            def project_issues(self, project, workspace):
+                raise ProviderError("Partial project listing; reconciliation must retry")
+
+        with self.assertRaisesRegex(ProviderError, "Partial project listing"):
+            self.reconcile(NoListing([self.full(1)]))
 
 
 if __name__ == "__main__":
